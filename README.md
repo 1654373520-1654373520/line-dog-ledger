@@ -5,6 +5,8 @@
 
 一个面向 **情侣 / 家庭** 的移动端 PWA 记账应用。纯 HTML + CSS + 原生 JavaScript，无后端、无账号、无付费 API、无需打包。工资、消费、预算和密码提示全部只写入当前浏览器的 **IndexedDB**，GitHub 只托管程序本身。
 
+**在线使用（已部署）：** <https://1654373520-1654373520.github.io/line-dog-ledger/>
+
 <p align="center">
   <img src="docs/images/home.png" width="24%" alt="首页">
   <img src="docs/images/daily.png" width="24%" alt="每日记账">

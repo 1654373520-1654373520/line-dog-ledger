@@ -1,0 +1,21 @@
+# 本地测试产物（可能含测试数据，不提交）
+tests/artifacts/
+tests/debug.png
+tests/home.png
+tests/failure.png
+
+# 私人账本导出、备份与环境变量，绝不提交
+*账本*.json
+*.ldog
+.env
+.env.*
+backups/
+private/
+
+# 通用
+.DS_Store
+Thumbs.db
+node_modules/
+__pycache__/
+*.pyc
+*.log

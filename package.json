@@ -1,0 +1,16 @@
+{
+  "name": "line-dog-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "线条小狗 · 情侣家庭记账本 — 本地优先 PWA",
+  "scripts": {
+    "start": "node scripts/serve.mjs 8080",
+    "test": "node --test tests/core.test.js tests/crypto.test.js",
+    "test:e2e": "node tests/browser-e2e.js",
+    "test:all": "node --test tests/core.test.js tests/crypto.test.js && node tests/browser-e2e.js",
+    "deploy": "node scripts/deploy-github.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

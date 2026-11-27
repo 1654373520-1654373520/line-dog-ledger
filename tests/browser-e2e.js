@@ -250,7 +250,6 @@ function startChrome(profile) {
       await fill('#txDate', date);
       await fill('#txTime', '12:30');
       await click(`[data-action="pick-category"][data-id="${categoryId}"]`);
-      if (payer) await click(`[data-action="pick-payer"][data-id="${payer}"]`);
       await submit('button[form="txForm"]');
       await modalClosed();
       await sleep(200);
@@ -266,6 +265,14 @@ function startChrome(profile) {
     });
     await click('[data-action="edit-budget"]');
     await cdp.waitFor('document.querySelector("#budgetForm") !== null');
+    await check('预算弹窗包含主动存款与起始方式', async () => {
+      const text = await cdp.eval('document.querySelector("#budgetForm")?.innerText || ""');
+      assert.match(text, /主动存款/);
+      assert.match(text, /预算起始方式/);
+      assert.match(text, /从月初开始/);
+      assert.equal(await cdp.eval('!!document.querySelector("#budgetSavings")'), true);
+      assert.equal(await cdp.eval('!!document.querySelector("#budgetCustomStart")'), true);
+    });
     await fill('#incomeMe', '6000');
     await fill('#incomePartner', '4000');
     await fill('#incomeOther', '0');
@@ -291,6 +298,9 @@ function startChrome(profile) {
       assert.equal(plans.length, 1);
       assert.equal(plans[0].incomesCents.me, 600000);
       assert.equal(plans[0].incomesCents.partner, 400000);
+      assert.equal(plans[0].savingsCents, 0);
+      assert.equal(plans[0].budgetStartMode, 'month');
+      assert.equal(plans[0].budgetStartDate, '2026-11-01');
       assert.equal(expenses.filter(e => !e.deletedAt).length, 4);
     });
     const budgetCheck = await cdp.eval(`(async()=>{
@@ -322,6 +332,7 @@ function startChrome(profile) {
     await check('四笔消费通过 UI 写入且无重复', () => {
       assert.equal(txs.filter(t => !t.deletedAt).length, 4);
       assert.equal(new Set(txs.map(t => t.id)).size, 4);
+      assert.equal(txs.every(t => t.payer === null), true);
     });
     const carry = await cdp.eval(`(async()=>{
       const d=await LedgerDB.loadAll();
@@ -348,6 +359,18 @@ function startChrome(profile) {
       assert.match(text, /¥180\.00/);
     });
     await screenshotClean('02-daily.png');
+    await click('[data-action="add-tx"]');
+    await cdp.waitFor('document.querySelector("#txForm") !== null');
+    await check('记账弹窗已删除付款人选择', async () => {
+      const info = await cdp.eval(`({
+        segment: !!document.querySelector('[data-role="payer-segment"]'),
+        text: document.querySelector('#txForm')?.innerText || ''
+      })`);
+      assert.equal(info.segment, false);
+      assert.equal(info.text.includes('谁付的钱'), false);
+    });
+    await click('[data-action="close-modal"]');
+    await modalClosed();
 
     console.log('\n[3] 修改历史消费、删除与撤销');
     await click('.day-list-card .tx-row');
@@ -464,17 +487,21 @@ function startChrome(profile) {
       assert.equal(info.total, '¥900.00');
       assert.equal(info.overflow, true);
     });
-    await check('月度收入/支出/存款与成员统计存在', async () => {
+    await check('月度收入/支出/存款/主动存款存在', async () => {
       const text = await cdp.eval('document.querySelector(".stats")?.innerText || ""');
       assert.match(text, /家庭总收入/);
+      assert.match(text, /主动存款/);
       assert.match(text, /必要固定支出/);
       assert.match(text, /本月实际存款/);
       assert.match(text, /¥10,000\.00/);
       assert.match(text, /¥2,500\.00/);
       assert.match(text, /¥900\.00/);
       assert.match(text, /¥6,600\.00/);
-      assert.match(text, /家庭成员/);
-      assert.match(text, /共同消费/);
+      assert.match(text, /主动存款 ¥0\.00 \+ 可支配剩余 ¥6,600\.00/);
+    });
+    await check('新记录不再显示历史付款人区块', async () => {
+      const exists = await cdp.eval('document.body.innerText.includes("历史付款人统计")');
+      assert.equal(exists, false);
     });
     await screenshotClean('04-stats.png');
     await cdp.eval('window.scrollTo(0, 680)');
@@ -661,12 +688,6 @@ function startChrome(profile) {
     await nav('daily');
     await fill('#dayDatePicker', '2026-11-26');
     await cdp.waitFor('document.querySelector(".date-main b")?.textContent.includes("11月26日")');
-    await fill('select[data-filter="payer"]', 'partner');
-    await check('付款人筛选生效', async () => {
-      const text = await cdp.eval('document.querySelector(".day-list-card")?.innerText || ""');
-      assert.match(text, /另一部手机的奶茶/);
-      assert.match(text, /1 笔/);
-    });
     await fill('select[data-filter="category"]', 'cat-milktea');
     await check('分类筛选生效', async () => {
       const text = await cdp.eval('document.querySelector(".day-list-card")?.innerText || ""');
@@ -717,7 +738,56 @@ function startChrome(profile) {
     await click('[data-action="close-modal"]');
     await modalClosed();
 
-    console.log('\n[10] 清空账本二次确认');
+    console.log('\n[10] 主动存款与自定义预算起始日');
+    await nav('settings');
+    await click('[data-action="open-budget"]');
+    await cdp.waitFor('document.querySelector("#budgetForm") !== null');
+    await fill('#budgetSavings', '2000');
+    await click('input[name="budgetStartMode"][value="custom"]');
+    await cdp.waitFor('document.querySelector("#budgetCustomStart") && !document.querySelector("#budgetCustomStart").hidden');
+    await fill('#budgetStartDate', '2026-11-27');
+    await sleep(200);
+    await check('预算预览按 4 天分配为每日 1375', async () => {
+      const text = await cdp.eval('document.querySelector("#budgetDailyPreview")?.textContent || ""');
+      assert.match(text, /1,375\.00/);
+      assert.match(text, /4 天/);
+    });
+    await sleep(3400);
+    await cdp.screenshot('06b-budget-active-start.png');
+    await submit('button[form="budgetForm"]');
+    await modalClosed();
+    await sleep(350);
+    const plansAfter = await dbAll('plans');
+    await check('主动存款和起始日保存到同一条月度计划', () => {
+      assert.equal(plansAfter.length, 1);
+      assert.equal(plansAfter[0].savingsCents, 200000);
+      assert.equal(plansAfter[0].incomesCents.me, 600000);
+      assert.equal(plansAfter[0].budgetStartMode, 'custom');
+      assert.equal(plansAfter[0].budgetStartDate, '2026-11-27');
+    });
+    await nav('home');
+    await sleep(400);
+    await check('首页同步主动存款与起始日预算', async () => {
+      const text = await cdp.eval('document.querySelector(".home")?.innerText || ""');
+      assert.match(text, /今日基础预算[\s\S]*¥1,375\.00/);
+      assert.match(text, /每日预算从 11月27日 开始，共 4 天/);
+      assert.match(text, /主动存款[\s\S]*¥2,000\.00/);
+      assert.match(text, /本月存款[\s\S]*¥6,587\.66/);
+    });
+    await screenshotClean('08-home-active-start.png');
+    await nav('stats');
+    await sleep(400);
+    await check('统计页同步主动存款与本月存款 6587.66', async () => {
+      const text = await cdp.eval('document.querySelector(".stats")?.innerText || ""');
+      assert.match(text, /主动存款 ¥2,000\.00 \+ 可支配剩余 ¥4,587\.66/);
+      assert.match(text, /¥6,587\.66/);
+      assert.match(text, /本月日常消费[\s\S]*¥912\.34/);
+      assert.match(text, /历史付款人统计/);
+      assert.match(text, /未指定/);
+    });
+    await screenshotClean('08-stats-active-start.png');
+
+    console.log('\n[11] 清空账本二次确认');
     await nav('settings');
     await click('[data-action="open-clear"]');
     await click('[data-action="clear-step-two"]');

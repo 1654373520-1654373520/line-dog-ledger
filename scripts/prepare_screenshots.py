@@ -9,10 +9,11 @@ OUT = ROOT / "docs" / "images"
 OUT.mkdir(parents=True, exist_ok=True)
 
 FILES = {
-    "03-home-with-data.png": "home.png",
+    "08-home-active-start.png": "home.png",
     "02-daily.png": "daily.png",
-    "04-stats.png": "stats.png",
+    "08-stats-active-start.png": "stats.png",
     "05-settings.png": "settings.png",
+    "06b-budget-active-start.png": "budget.png",
 }
 
 for src_name, dst_name in FILES.items():

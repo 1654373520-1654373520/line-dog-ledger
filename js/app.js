@@ -8,7 +8,7 @@
   const C = window.LedgerCore;
   const Crypto = window.LedgerCrypto;
   const DB = window.LedgerDB;
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const THEME_KEY = 'line-dog-ledger-theme';
   const LAST_VIEW_KEY = 'line-dog-ledger-last-view';
   const VIEWS = ['home', 'daily', 'stats', 'settings'];
@@ -33,7 +33,7 @@
     fixedExpenses: [],
     transactions: [],
     meta: {},
-    filters: { payer: 'all', category: 'all' },
+    filters: { category: 'all' },
     deferredPrompt: null,
     persisted: false,
     storage: null,
@@ -430,6 +430,9 @@
   function statusMessage(entry, budget) {
     if (!budget.hasPlan || !budget.hasIncome) return '先把这个月的收入告诉我，小狗陪你一起安排';
     if (!entry) return '这个月还没有开始记账';
+    if (entry.inBudgetPeriod === false) {
+      return `每日预算从 ${C.dateLabelCN(budget.budgetStartDate)} 开始，之前的消费只计入月度统计`;
+    }
     if (entry.overCents > 0) return `今天超支 ${C.formatYuan(entry.overCents)}，明天会自动补回来`;
     if (entry.availableCents <= 0) return '今天预算用完啦，明天再一起出发';
     const ratio = entry.remainingCents / entry.availableCents;
@@ -441,19 +444,21 @@
   function txRowMarkup(t, options) {
     const opts = options || {};
     const cat = C.categoryFor(t, state.categories);
-    const payer = C.payerLabel(t.payer, state.settings);
+    const hasPayer = C.HISTORICAL_PAYERS.includes(t.payer);
+    const payer = hasPayer ? C.payerLabel(t.payer, state.settings) : '';
     const payerColor = t.payer === 'me' ? '#e3a0aa' : t.payer === 'partner' ? '#8fb6d8' : '#f0cf82';
     const title = t.note ? t.note : cat.name;
     const metaParts = [];
     if (opts.showDate) metaParts.push(`${formatDateCN(t.date)} ${weekdayShort(t.date)}`);
     else metaParts.push(t.time || '—');
-    metaParts.push(payer);
+    if (hasPayer) metaParts.push(payer);
+    const ariaPayer = hasPayer ? `，${payer}` : '';
     return `
       <button type="button" class="tx-row" data-action="edit-tx" data-id="${attr(t.id)}"
-              aria-label="${attr(`${formatDateCN(t.date)} ${title}，${C.formatYuan(t.amountCents)}，${payer}`)}">
+              aria-label="${attr(`${formatDateCN(t.date)} ${title}，${C.formatYuan(t.amountCents)}${ariaPayer}`)}">
         <span class="tx-icon" style="--cat-color:${attr(cat.color)}" aria-hidden="true">
           ${esc(cat.emoji)}
-          <i class="payer-dot" style="--payer-color:${payerColor}"></i>
+          ${hasPayer ? `<i class="payer-dot" style="--payer-color:${payerColor}"></i>` : ''}
         </span>
         <span class="tx-main">
           <span class="tx-title"><span class="name">${esc(title)}</span>${t.note ? `<span class="badge">${esc(cat.name)}</span>` : ''}</span>
@@ -510,7 +515,7 @@
         ${setupNeeded ? `
           <div class="setup-banner">
             <div class="setup-icon">${icon('wallet')}</div>
-            <div class="setup-copy"><b>先设置 ${Number(month.slice(5))} 月预算</b><p>录入工资和房租等固定开支，今日预算就会自动算好。</p></div>
+            <div class="setup-copy"><b>先设置 ${Number(month.slice(5))} 月预算</b><p>录入工资、主动存款和固定开支，今日预算就会自动算好。</p></div>
             <button type="button" class="btn btn-primary btn-sm" data-action="edit-budget">去设置</button>
           </div>` : ''}
 
@@ -555,6 +560,7 @@
           <span class="track"><span class="fill" style="width:${progress}%"></span></span>
           <span class="label">共 ${budget.days} 天</span>
         </div>
+        ${budget.budgetStartMode === 'custom' ? `<p class="budget-period-hint">每日预算从 ${esc(C.dateLabelCN(budget.budgetStartDate))} 开始，共 ${budget.budgetDays} 天；之前的日期不参与每日结转。</p>` : ''}
 
         <div class="mini-stats">
           <div class="mini-stat">
@@ -589,12 +595,14 @@
           </div>
           <div class="card card-pad">
             <div class="monthly-detail-grid">
+              <div class="cell"><span class="k">主动存款</span><span class="v">${C.formatYuan(budget.activeSavingsCents)}</span></div>
               <div class="cell"><span class="k">必要固定开支</span><span class="v">${C.formatYuan(budget.fixedTotalCents)}</span></div>
-              <div class="cell"><span class="k">可支配预算</span><span class="v">${C.formatYuan(budget.totalBudgetCents)}</span></div>
+              <div class="cell"><span class="k">可支配预算</span><span class="v">${C.formatYuan(budget.disposableCents)}</span></div>
               <div class="cell"><span class="k">本月累计消费</span><span class="v">${C.formatYuan(budget.totalSpentCents)}</span></div>
-              <div class="cell"><span class="k">预算剩余</span><span class="v ${budget.remainingCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.remainingCents)}</span></div>
+              <div class="cell"><span class="k">可支配剩余</span><span class="v ${budget.disposableRemainingCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.disposableRemainingCents)}</span></div>
+              <div class="cell"><span class="k">预算起始日</span><span class="v">${budget.budgetStartMode === 'custom' ? esc(C.dateLabelCN(budget.budgetStartDate)) : '每月1日'}</span></div>
             </div>
-            <p class="form-hint" style="margin-top:10px">${budget.carryInCents ? `本月已从上月转入 ${C.formatYuan(budget.carryInCents)} 结余。` : '每天的余额会自动结转到下一天，修改旧记录也会重新计算。'}</p>
+            <p class="form-hint" style="margin-top:10px">本月存款 = 主动存款 ${C.formatYuan(budget.activeSavingsCents)} + 可支配剩余 ${C.formatYuan(budget.disposableRemainingCents)}。${budget.carryInCents ? `另有上月转入 ${C.formatYuan(budget.carryInCents)} 结余，不重复计入存款。` : ''}</p>
           </div>
         </section>
       </section>`;
@@ -610,11 +618,11 @@
     for (const t of liveTransactions()) {
       if (t.date < cutoff) continue;
       const cat = categoryById(t.categoryId);
-      const key = `${t.categoryId}|${t.amountCents}|${t.note || ''}|${t.payer}`;
+      const key = `${t.categoryId}|${t.amountCents}|${t.note || ''}`;
       if (!map.has(key)) {
         map.set(key, {
           key, categoryId: t.categoryId, categoryName: cat ? cat.name : t.categoryName,
-          amountCents: t.amountCents, note: t.note || '', payer: t.payer,
+          amountCents: t.amountCents, note: t.note || '',
           count: 0, lastDate: t.date
         });
       }
@@ -630,15 +638,7 @@
 
   function filterOptions() {
     const cats = allCategoriesSorted().filter(c => !c.archived || c.id === state.filters.category);
-    return {
-      cats,
-      payers: [
-        { id: 'all', label: '全部成员' },
-        { id: 'me', label: state.settings.meName },
-        { id: 'partner', label: state.settings.partnerName },
-        { id: 'shared', label: '共同消费' }
-      ]
-    };
+    return { cats };
   }
 
   function renderDaily() {
@@ -649,30 +649,27 @@
     const entry = budget.dayList.find(d => d.date === date) || null;
     const dayAll = transactionsForDate(date);
     const filtered = dayAll.filter(t => {
-      if (state.filters.payer !== 'all' && t.payer !== state.filters.payer) return false;
       if (state.filters.category !== 'all' && t.categoryId !== state.filters.category) return false;
       return true;
     });
     const filteredTotal = filtered.reduce((s, t) => s + t.amountCents, 0);
     const total = dayAll.reduce((s, t) => s + t.amountCents, 0);
     const opts = filterOptions();
-    const filtersActive = state.filters.payer !== 'all' || state.filters.category !== 'all';
+    const filtersActive = state.filters.category !== 'all';
     const isToday = date === state.today;
     const canNext = date < state.today;
     const templates = frequentTemplates(3);
-    const filterPayerText = state.filters.payer === 'all'
-      ? '全部成员'
-      : C.payerLabel(state.filters.payer, state.settings);
     const filterCategoryText = state.filters.category !== 'all'
       ? (categoryById(state.filters.category)?.name || '分类')
       : '';
-    const entryRemaining = entry ? entry.remainingCents : 0;
+    const inBudgetPeriod = !entry || entry.inBudgetPeriod !== false;
+    const entryRemaining = inBudgetPeriod && entry ? entry.remainingCents : 0;
     const remainingText = C.formatYuan(entryRemaining);
     const remainingSizeClass = remainingText.length > 13 ? 'is-very-long'
       : remainingText.length > 10 ? 'is-long' : '';
-    const base = entry ? entry.baseCents : 0;
-    const carry = entry ? entry.carryInCents : 0;
-    const available = entry ? entry.availableCents : 0;
+    const base = inBudgetPeriod && entry ? entry.baseCents : 0;
+    const carry = inBudgetPeriod && entry ? entry.carryInCents : 0;
+    const available = inBudgetPeriod && entry ? entry.availableCents : 0;
 
     const nextDate = canNext ? C.addDays(date, 1) : date;
     const resetHtml = filtersActive ? `<button type="button" class="filter-reset" data-action="reset-filters" aria-label="清除筛选">${icon('reset')}</button>` : '';
@@ -714,6 +711,7 @@
             <div class="cell"><span class="k">前日结转</span><span class="v ${carry < 0 ? 'negative' : ''}">${C.formatSigned(carry)}</span></div>
             <div class="cell"><span class="k">当天可用</span><span class="v ${available < 0 ? 'negative' : ''}">${C.formatYuan(available)}</span></div>
           </div>
+          ${!inBudgetPeriod ? `<div class="day-prestart-tip">${icon('info')} 该日期在预算起始日 ${esc(C.dateLabelCN(budget.budgetStartDate))} 之前，消费只计入月度统计，不参与每日结转。</div>` : ''}
           ${entry && entry.overCents > 0 ? `<div class="day-over-tip">${icon('alert')} 当天超支 ${C.formatYuan(entry.overCents)}，将自动扣减后续日期预算</div>` : ''}
         </section>
 
@@ -729,22 +727,19 @@
         </div>
 
         <div class="filter-bar">
-          <span class="select-wrap"><select data-filter="payer" aria-label="按付款人筛选">
-            ${opts.payers.map(p => `<option value="${p.id}" ${state.filters.payer === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
-          </select></span>
           <span class="select-wrap"><select data-filter="category" aria-label="按分类筛选">
             <option value="all">全部分类</option>
             ${opts.cats.map(c => `<option value="${attr(c.id)}" ${state.filters.category === c.id ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('')}
           </select></span>
           ${resetHtml}
         </div>
-        ${filtersActive ? `<p class="active-filter-note">已筛选：${esc(filterPayerText)}${filterCategoryText ? ` · ${esc(filterCategoryText)}` : ''}</p>` : ''}
+        ${filtersActive ? `<p class="active-filter-note">已筛选：${esc(filterCategoryText)}</p>` : ''}
 
         <div class="card day-list-card">
           <div class="day-list-head"><b>${isToday ? '今天的明细' : `${formatDateCN(date)}的明细`}</b><span>${filtered.length} 笔 · ${C.formatYuan(filteredTotal)}</span></div>
           ${filtered.length ? `<div class="tx-list">${filtered.map(t => txRowMarkup(t, {})).join('')}</div>` :
             (dayAll.length && filtersActive
-              ? emptyState('没有符合筛选的记录', '换一个成员或分类看看，或者清除筛选。', `<button type="button" class="btn btn-soft btn-sm" data-action="reset-filters">清除筛选</button>`)
+              ? emptyState('没有符合筛选的记录', '换一个分类看看，或者清除筛选。', `<button type="button" class="btn btn-soft btn-sm" data-action="reset-filters">清除筛选</button>`)
               : emptyState('这一天还很安静', '不管花了多少，记下来就是认真生活的证据。', `<button type="button" class="btn btn-primary btn-sm" data-action="add-tx">记一笔</button>`))}
         </div>
 
@@ -877,6 +872,18 @@
     const savingsText = C.formatYuan(budget.savingsCents);
     const savingsSizeClass = savingsText.length > 13 ? 'is-very-long'
       : savingsText.length > 10 ? 'is-long' : '';
+    const showMember = member.hasHistoricalPayer;
+    const memberRows = [
+      { key: 'me', avatar: '🐶' },
+      { key: 'partner', avatar: '🐻' },
+      { key: 'shared', avatar: '💞' },
+      { key: 'unassigned', avatar: '❔' }
+    ].filter(row => member[row.key].amountCents > 0);
+    const activeSavings = budget.activeSavingsCents;
+    const disposableRemaining = budget.disposableRemainingCents;
+    const budgetPeriodText = budget.budgetStartMode === 'custom'
+      ? `每日预算从 ${C.dateLabelCN(budget.budgetStartDate)} 开始`
+      : '每日预算从月初开始';
 
     return `
       <section class="view stats">
@@ -890,25 +897,27 @@
 
         <div class="month-switch">
           <button type="button" class="date-arrow" data-action="stats-prev" aria-label="上个月">${icon('left')}</button>
-          <div class="month-label"><b>${esc(C.monthLabelCN(month))}</b><span>${hasSpending ? `记录 ${monthTxs.length} 笔日常消费` : '这个月还没有日常消费'}</span></div>
+          <div class="month-label"><b>${esc(C.monthLabelCN(month))}</b><span>${hasSpending ? `记录 ${monthTxs.length} 笔日常消费` : '这个月还没有日常消费'} · ${esc(budgetPeriodText)}</span></div>
           <button type="button" class="date-arrow" data-action="stats-next" ${nextDisabled ? 'disabled' : ''} aria-label="下个月">${icon('right')}</button>
         </div>
 
         <section class="savings-hero" aria-label="本月存款">
           <div class="k">本月实际存款</div>
           <div class="v ${budget.savingsCents < 0 ? 'negative' : ''} ${savingsSizeClass}">${savingsText}</div>
-          <div class="formula">收入 ${C.formatYuan(budget.incomeCents)} − 固定支出 ${C.formatYuan(budget.fixedTotalCents)} − 日常消费 ${C.formatYuan(budget.totalSpentCents)}</div>
+          <div class="formula">主动存款 ${C.formatYuan(activeSavings)} + 可支配剩余 ${C.formatYuan(disposableRemaining)}<br>可支配剩余 = 可支配预算 ${C.formatYuan(budget.disposableCents)} − 日常消费 ${C.formatYuan(budget.totalSpentCents)}</div>
           <div class="split">
-            <div><span>储蓄率</span><b>${budget.incomeCents ? `${savingPercent}%` : '—'}</b></div>
-            <div style="text-align:right"><span>本月可支配剩余</span><b class="${budget.remainingCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.remainingCents)}</b></div>
+            <div><span>储蓄率</span><b class="${budget.savingsCents < 0 ? 'negative' : ''}">${budget.incomeCents ? `${savingPercent}%` : '—'}</b></div>
+            <div style="text-align:right"><span>本月可支配剩余</span><b class="${disposableRemaining < 0 ? 'negative' : ''}">${C.formatYuan(disposableRemaining)}</b></div>
           </div>
         </section>
 
         <div class="stat-grid">
           <div class="stat-card"><div class="k"><i style="background:var(--green)"></i>家庭总收入</div><div class="v">${C.formatYuan(budget.incomeCents)}</div><div class="note">两个人 + 其他收入</div></div>
+          <div class="stat-card"><div class="k"><i style="background:var(--pink)"></i>主动存款</div><div class="v">${C.formatYuan(activeSavings)}</div><div class="note">已从预算中预先扣除</div></div>
           <div class="stat-card"><div class="k"><i style="background:var(--yellow)"></i>必要固定支出</div><div class="v">${C.formatYuan(budget.fixedTotalCents)}</div><div class="note">占收入 ${fixedPercent}%</div></div>
           <div class="stat-card"><div class="k"><i style="background:var(--pink-deep)"></i>本月日常消费</div><div class="v">${C.formatYuan(budget.totalSpentCents)}</div><div class="note">日均 ${C.formatYuan(average)}</div></div>
-          <div class="stat-card"><div class="k"><i style="background:var(--blue-deep)"></i>本月总支出</div><div class="v">${C.formatYuan(budget.fixedTotalCents + budget.totalSpentCents)}</div><div class="note">固定 + 日常，无重复</div></div>
+          <div class="stat-card"><div class="k"><i style="background:var(--blue-deep)"></i>本月总支出</div><div class="v">${C.formatYuan(budget.totalExpenseCents)}</div><div class="note">固定 + 日常，不含主动存款</div></div>
+          <div class="stat-card"><div class="k"><i style="background:var(--green-deep)"></i>本月可支配预算</div><div class="v ${budget.disposableCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.disposableCents)}</div><div class="note">收入 − 主动存款 − 固定开支</div></div>
         </div>
 
         <section class="section">
@@ -924,22 +933,23 @@
           </div>
         </section>
 
+        ${showMember ? `
         <section class="section">
-          <div class="section-head"><h2>家庭成员</h2><span class="tiny muted">按付款人</span></div>
+          <div class="section-head"><h2>历史付款人统计</h2><span class="tiny muted">付款人选择已移除</span></div>
           <div class="card card-pad">
-            <div class="member-bar" aria-label="成员消费占比">
+            <div class="member-bar" aria-label="历史付款人消费占比">
               ${member.me.percent ? `<span class="me" style="width:${member.me.percent}%"></span>` : ''}
               ${member.partner.percent ? `<span class="partner" style="width:${member.partner.percent}%"></span>` : ''}
               ${member.shared.percent ? `<span class="shared" style="width:${member.shared.percent}%"></span>` : ''}
+              ${member.unassigned.percent ? `<span class="unassigned" style="width:${member.unassigned.percent}%"></span>` : ''}
             </div>
             <div class="member-list">
-              <div class="member-row"><span class="avatar">🐶</span><span class="m-name">${esc(member.me.label)}</span><span class="m-val">${C.formatYuan(member.me.amountCents)}</span><span class="m-pct">${member.me.percent}%</span></div>
-              <div class="member-row"><span class="avatar">🐻</span><span class="m-name">${esc(member.partner.label)}</span><span class="m-val">${C.formatYuan(member.partner.amountCents)}</span><span class="m-pct">${member.partner.percent}%</span></div>
-              <div class="member-row"><span class="avatar">💞</span><span class="m-name">共同消费</span><span class="m-val">${C.formatYuan(member.shared.amountCents)}</span><span class="m-pct">${member.shared.percent}%</span></div>
+              ${memberRows.map(row => `
+                <div class="member-row"><span class="avatar">${row.avatar}</span><span class="m-name">${esc(member[row.key].label)}</span><span class="m-val">${C.formatYuan(member[row.key].amountCents)}</span><span class="m-pct">${member[row.key].percent}%</span></div>`).join('')}
             </div>
-            ${!member.totalCents ? '<p class="form-hint" style="margin-top:10px">这个月还没有日常消费，成员占比会在记账后自动更新。</p>' : ''}
+            <p class="form-hint" style="margin-top:10px">付款人选择已在 v1.1 移除。历史记录的原付款人仍保留；改版后新增的记录计入「未指定」，不会影响历史统计。</p>
           </div>
-        </section>
+        </section>` : ''}
 
         <section class="section">
           <div class="section-head"><h2>每日消费趋势</h2><span class="tiny muted">${days} 天</span></div>
@@ -1054,9 +1064,9 @@
               <input class="select-input" id="budgetMonth" type="month" data-role="budget-month" value="${attr(selectedMonth)}" min="2020-01" max="${attr(C.addMonths(currentMonth(), 12))}">
             </div>
             <div class="budget-total-preview">
-              <span>该月可支配预算</span><b>${C.formatYuan(planBudget.totalBudgetCents)}</b>
+              <span>该月可支配预算</span><b>${C.formatYuan(planBudget.disposableCents)}</b>
             </div>
-            <p class="form-hint" style="margin-top:6px">收入 ${C.formatYuan(planBudget.incomeCents)} · 固定开支 ${C.formatYuan(planBudget.fixedTotalCents)} · ${planBudget.days} 天${planBudget.carryInCents ? ` · 上月转入 ${C.formatYuan(planBudget.carryInCents)}` : ''}</p>
+            <p class="form-hint" style="margin-top:6px">收入 ${C.formatYuan(planBudget.incomeCents)} · 主动存款 ${C.formatYuan(planBudget.activeSavingsCents)} · 固定开支 ${C.formatYuan(planBudget.fixedTotalCents)} · ${planBudget.budgetStartMode === 'custom' ? `预算从 ${esc(C.dateLabelCN(planBudget.budgetStartDate))} 开始` : '月初开始'}${planBudget.carryInCents ? ` · 上月转入 ${C.formatYuan(planBudget.carryInCents)}` : ''}</p>
             <button type="button" class="btn btn-soft btn-block" data-action="open-budget">编辑 ${esc(C.monthLabelCN(selectedMonth))} 预算</button>
           </div>
         </section>
@@ -1345,7 +1355,8 @@
     }
     if (!categoryId) categoryId = active[0].id;
     const date = editing ? editing.date : (opts.date || state.selectedDate || state.today);
-    const payer = editing ? editing.payer : (opts.template ? opts.template.payer : 'me');
+    // 付款人选择已移除：编辑历史记录时保留原字段；新记录写 null。
+    const payer = editing && C.HISTORICAL_PAYERS.includes(editing.payer) ? editing.payer : null;
     const amountValue = editing ? C.centsToInput(editing.amountCents) : (opts.template ? C.centsToInput(opts.template.amountCents) : '');
     const noteValue = editing ? editing.note : (opts.template ? opts.template.note : '');
     const timeValue = editing ? editing.time : C.nowTime();
@@ -1354,7 +1365,7 @@
       id: editing ? editing.id : null,
       createdAt: editing ? editing.createdAt : null,
       categoryId,
-      payer: ['me', 'partner', 'shared'].includes(payer) ? payer : 'me',
+      payer,
       isEdit: !!editing
     };
 
@@ -1364,12 +1375,6 @@
         <span class="emoji">${esc(c.emoji)}</span>
         <span class="cat-name">${esc(c.name)}</span>
       </button>`).join('');
-
-    const payers = [
-      { id: 'me', label: state.settings.meName },
-      { id: 'partner', label: state.settings.partnerName },
-      { id: 'shared', label: '共同' }
-    ].map(p => `<button type="button" data-action="pick-payer" data-id="${p.id}" class="${state.txEditor.payer === p.id ? 'is-active' : ''}" aria-pressed="${state.txEditor.payer === p.id}">${esc(p.label)}</button>`).join('');
 
     openModal({
       title: editing ? '修改这笔消费' : '记一笔',
@@ -1389,11 +1394,6 @@
           <div class="form-section">
             <div class="form-section-title"><span>消费分类 <span class="required">*</span></span><span class="hint">可到设置中管理</span></div>
             <div class="category-picker">${catButtons}</div>
-          </div>
-
-          <div class="form-section">
-            <div class="form-section-title"><span>谁付的钱</span></div>
-            <div class="segmented" data-role="payer-segment">${payers}</div>
           </div>
 
           <div class="form-section inline-fields">
@@ -1590,6 +1590,9 @@
         partner: plan ? C.centsToInput(plan.incomesCents.partner) : '',
         other: plan ? C.centsToInput(plan.incomesCents.other) : ''
       },
+      savings: plan ? C.centsToInput(plan.savingsCents) : '',
+      startMode: plan ? plan.budgetStartMode : 'month',
+      startDate: plan ? plan.budgetStartDate : `${m}-01`,
       exists: !!plan,
       expenses: expenses.map(e => ({
         ...C.clone(e),
@@ -1618,10 +1621,17 @@
 
   function budgetBodyMarkup() {
     const draft = state.budgetDraft;
+    const daysInMonth = C.daysInMonth(draft.month);
+    const minDate = `${draft.month}-01`;
+    const maxDate = `${draft.month}-${String(daysInMonth).padStart(2, '0')}`;
+    const startDate = C.normalizeBudgetStartDate(draft.month, draft.startDate);
+    const activeDays = C.budgetDayCount(draft.month, startDate);
+    const custom = draft.startMode === 'custom';
+    const isCurrent = draft.month === currentMonth();
     return `
       <form id="budgetForm" data-form="budget" novalidate>
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px">
-          <span class="budget-month-badge">${icon('calendar')} ${esc(C.monthLabelCN(draft.month))} · ${C.daysInMonth(draft.month)} 天</span>
+          <span class="budget-month-badge">${icon('calendar')} ${esc(C.monthLabelCN(draft.month))} · ${daysInMonth} 天</span>
           <span class="tiny muted">每个月单独设置</span>
         </div>
         <div class="income-grid">
@@ -1636,6 +1646,36 @@
           <div class="income-row">
             <label for="incomeOther">其他收入</label>
             <span class="input-with-unit"><span class="unit">¥</span><input id="incomeOther" data-budget-field="other" type="text" inputmode="decimal" value="${attr(draft.incomes.other)}" placeholder="0.00"></span>
+          </div>
+        </div>
+
+        <div class="budget-savings-box">
+          <div class="budget-savings-copy">
+            <b>主动存款</b>
+            <span>先存起来，不参与日常消费</span>
+          </div>
+          <span class="input-with-unit"><span class="unit">¥</span><input id="budgetSavings" data-budget-field="savings" type="text" inputmode="decimal" value="${attr(draft.savings)}" placeholder="0.00" aria-label="主动存款"></span>
+        </div>
+
+        <div class="form-section budget-start-section">
+          <div class="form-section-title"><span>预算起始方式</span><span class="hint">决定每日预算从哪天开始分配</span></div>
+          <div class="start-mode-grid">
+            <label class="start-mode-option ${!custom ? 'is-active' : ''}" data-start-option="month">
+              <input type="radio" name="budgetStartMode" value="month" ${!custom ? 'checked' : ''}>
+              <span><b>从月初开始</b><small>1 日至月末，共 ${daysInMonth} 天</small></span>
+            </label>
+            <label class="start-mode-option ${custom ? 'is-active' : ''}" data-start-option="custom">
+              <input type="radio" name="budgetStartMode" value="custom" ${custom ? 'checked' : ''}>
+              <span><b>自定义起始日</b><small>起始日前不参与每日预算</small></span>
+            </label>
+          </div>
+          <div id="budgetCustomStart" class="custom-start-box" ${custom ? '' : 'hidden'}>
+            <div class="custom-start-head">
+              <label class="field-label" for="budgetStartDate">预算起始日期 <span class="hint">只能在 ${esc(C.monthLabelCN(draft.month))} 内</span></label>
+              ${isCurrent ? `<button type="button" class="btn btn-soft btn-sm" data-action="budget-start-today">设为今天</button>` : ''}
+            </div>
+            <input class="text-input" id="budgetStartDate" type="date" value="${attr(startDate)}" min="${attr(minDate)}" max="${attr(maxDate)}" data-role="budget-start-date">
+            <p class="form-hint" style="margin-top:6px">预算按 <b id="budgetPeriodDays">${activeDays}</b> 天分配；起始日前的历史消费仍计入月度统计，但不参与每日结转。</p>
           </div>
         </div>
 
@@ -1655,7 +1695,7 @@
         </div>
 
         <div class="budget-total-preview">
-          <span>可支配预算 = 收入 − 固定开支</span><b id="budgetTotalPreview">—</b>
+          <span>可支配预算 = 收入 − 主动存款 − 固定开支</span><b id="budgetTotalPreview">—</b>
         </div>
         <p class="form-hint" style="margin-top:5px" id="budgetDailyPreview">—</p>
         <div class="form-error" role="alert"></div>
@@ -1665,8 +1705,8 @@
   function renderBudgetModal() {
     if (!state.budgetDraft) return;
     openModal({
-      title: '月度工资与固定开支',
-      subtitle: '工资到账后，先扣掉必要支出，剩下才是每天可支配的钱',
+      title: '月度预算设置',
+      subtitle: '先存下主动存款，再扣必要支出，剩下按起始日分配',
       body: budgetBodyMarkup(),
       footer: `
         <button type="button" class="btn btn-soft" data-action="close-modal">取消</button>
@@ -1682,6 +1722,12 @@
       const input = els.modalBox.querySelector(`[data-budget-field="${k}"]`);
       if (input) draft.incomes[k] = input.value;
     });
+    const savings = els.modalBox.querySelector('[data-budget-field="savings"]');
+    if (savings) draft.savings = savings.value;
+    const mode = els.modalBox.querySelector('input[name="budgetStartMode"]:checked');
+    if (mode) draft.startMode = mode.value === 'custom' ? 'custom' : 'month';
+    const startDate = els.modalBox.querySelector('#budgetStartDate');
+    if (startDate) draft.startDate = startDate.value;
     for (const e of draft.expenses) {
       const name = els.modalBox.querySelector(`[data-expense-id="${e.id}"][data-expense-field="name"]`);
       const amount = els.modalBox.querySelector(`[data-expense-id="${e.id}"][data-expense-field="amount"]`);
@@ -1701,6 +1747,11 @@
       const raw = input ? input.value : state.budgetDraft.incomes[k];
       try { income += C.parseYuanAllowZero(raw); } catch (_) { validIncome = false; }
     }
+    let savings = 0;
+    let validSavings = true;
+    const savingsInput = els.modalBox.querySelector('[data-budget-field="savings"]');
+    try { savings = C.parseYuanAllowZero(savingsInput ? savingsInput.value : state.budgetDraft.savings); }
+    catch (_) { validSavings = false; }
     let fixed = 0;
     let validFixed = true;
     for (const e of state.budgetDraft.expenses) {
@@ -1709,7 +1760,31 @@
       if (!String(raw || '').trim()) continue;
       try { fixed += C.parseYuan(raw); } catch (_) { validFixed = false; }
     }
-    return { income, fixed, disposable: income - fixed, validIncome, validFixed, days: C.daysInMonth(state.budgetDraft.month) };
+    const modeEl = els.modalBox.querySelector('input[name="budgetStartMode"]:checked');
+    const mode = modeEl ? modeEl.value : state.budgetDraft.startMode;
+    const dateEl = els.modalBox.querySelector('#budgetStartDate');
+    const selectedDate = dateEl ? dateEl.value : state.budgetDraft.startDate;
+    let startDate = `${state.budgetDraft.month}-01`;
+    let validStart = true;
+    if (mode === 'custom') {
+      validStart = C.isValidDateKey(selectedDate) && selectedDate.slice(0, 7) === state.budgetDraft.month;
+      startDate = validStart ? selectedDate : '';
+    }
+    const activeDays = validStart ? C.budgetDayCount(state.budgetDraft.month, startDate) : 0;
+    return {
+      income,
+      savings,
+      fixed,
+      disposable: income - savings - fixed,
+      validIncome,
+      validSavings,
+      validFixed,
+      validStart,
+      mode,
+      startDate,
+      activeDays,
+      days: C.daysInMonth(state.budgetDraft.month)
+    };
   }
 
   function updateBudgetPreview() {
@@ -1717,12 +1792,20 @@
     if (!preview) return;
     const total = els.modalBox.querySelector('#budgetTotalPreview');
     const daily = els.modalBox.querySelector('#budgetDailyPreview');
-    if (total) total.textContent = preview.validIncome && preview.validFixed ? C.formatYuan(preview.disposable) : '检查输入';
+    const periodDays = els.modalBox.querySelector('#budgetPeriodDays');
+    const valid = preview.validIncome && preview.validSavings && preview.validFixed && preview.validStart;
+    if (total) total.textContent = valid ? C.formatYuan(preview.disposable) : '检查输入';
+    if (periodDays) periodDays.textContent = String(preview.activeDays);
     if (daily) {
-      if (!preview.validIncome || !preview.validFixed) daily.textContent = '请检查工资和固定开支金额格式。';
-      else {
-        const allocated = C.allocateEvenly(preview.disposable, preview.days);
-        daily.textContent = `约 ${C.formatYuan(allocated[0] || 0)} / 天 · 按 ${preview.days} 天分配，分币余数会自动分到前几日，保证总额不差分。`;
+      if (!valid) {
+        daily.textContent = !preview.validStart
+          ? '自定义起始日期必须在本月内。'
+          : '请检查工资、主动存款和固定开支金额格式。';
+      } else if (preview.disposable <= 0) {
+        daily.textContent = '可支配预算不大于 0，保存后每日预算会为 0 或负数，请谨慎检查。';
+      } else {
+        const allocated = C.allocateEvenly(preview.disposable, preview.activeDays);
+        daily.textContent = `约 ${C.formatYuan(allocated[0] || 0)} / 天 · 按 ${preview.activeDays} 天分配（${preview.mode === 'custom' ? `${C.dateLabelCN(preview.startDate)} 至月末` : '月初至月末'}），分币余数会自动分到前几日。`;
       }
     }
   }
@@ -1732,14 +1815,24 @@
     syncBudgetDraftFromDom();
     const draft = state.budgetDraft;
     if (!draft) return;
-    let me; let partner; let other;
+    let me; let partner; let other; let savings;
     try {
       me = C.parseYuanAllowZero(draft.incomes.me);
       partner = C.parseYuanAllowZero(draft.incomes.partner);
       other = C.parseYuanAllowZero(draft.incomes.other);
+      savings = C.parseYuanAllowZero(draft.savings);
     } catch (err) {
       setFormError(form, `金额格式不正确：${err.message}`);
       return;
+    }
+    let startMode = draft.startMode === 'custom' ? 'custom' : 'month';
+    let startDate = `${draft.month}-01`;
+    if (startMode === 'custom') {
+      if (!C.isValidDateKey(draft.startDate) || draft.startDate.slice(0, 7) !== draft.month) {
+        setFormError(form, '预算起始日期必须在本月内，请重新选择');
+        return;
+      }
+      startDate = draft.startDate;
     }
     const active = [];
     for (const e of draft.expenses) {
@@ -1759,6 +1852,9 @@
     const plan = C.normalizePlan({
       month: draft.month,
       incomesCents: { me, partner, other },
+      savingsCents: savings,
+      budgetStartMode: startMode,
+      budgetStartDate: startDate,
       updatedAt: now,
       updatedBy: DEVICE_ID
     });
@@ -1793,7 +1889,7 @@
       closeModal();
       state.budgetMonth = draft.month;
       renderView({ keepScroll: true });
-      showToast(`${C.monthLabelCN(draft.month)}预算已保存，首页会自动更新`, { type: 'success' });
+      showToast(`${C.monthLabelCN(draft.month)}预算已保存，首页和月度统计会自动更新`, { type: 'success' });
     } catch (err) {
       setButtonBusy(submitBtn, false);
       setFormError(form, err.message || '保存失败，请稍后重试');
@@ -2375,29 +2471,33 @@
     const m = month || currentMonth();
     const budget = getBudget(m);
     const rows = budget.dayList;
+    const startText = budget.budgetStartMode === 'custom'
+      ? `${C.dateLabelCN(budget.budgetStartDate)} 开始 · ${budget.budgetDays} 天`
+      : `月初开始 · ${budget.budgetDays} 天`;
     openModal({
       title: '每日预算轨迹',
-      subtitle: `${C.monthLabelCN(m)} · 共 ${budget.days} 天 · 点击某一天去补记或查看`,
+      subtitle: `${C.monthLabelCN(m)} · ${startText} · 点击某一天去补记或查看`,
       body: `
         <div class="budget-history-summary">
-          <div><span>本月总预算</span><b>${C.formatYuan(budget.totalBudgetCents)}</b></div>
-          <div><span>已消费</span><b>${C.formatYuan(budget.totalSpentCents)}</b></div>
-          <div><span>月末预计结转</span><b class="${budget.finalCarryCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.finalCarryCents)}</b></div>
+          <div><span>可支配预算</span><b>${C.formatYuan(budget.disposableCents)}</b></div>
+          <div><span>本月消费</span><b>${C.formatYuan(budget.totalSpentCents)}</b></div>
+          <div><span>预算期末结转</span><b class="${budget.finalCarryCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.finalCarryCents)}</b></div>
         </div>
         <div class="budget-history-head"><span>日期</span><span>基础</span><span>已花</span><span>结转</span></div>
         <div class="budget-history-list">
           ${rows.map(d => {
             const future = d.date > state.today;
             const isToday = d.date === state.today;
-            return `<button type="button" class="budget-history-row ${isToday ? 'is-today' : ''} ${future ? 'is-future' : ''} ${d.overCents ? 'is-over' : ''}" data-action="jump-to-day" data-date="${attr(d.date)}">
+            const outside = d.inBudgetPeriod === false;
+            return `<button type="button" class="budget-history-row ${isToday ? 'is-today' : ''} ${future ? 'is-future' : ''} ${d.overCents ? 'is-over' : ''} ${outside ? 'is-outside' : ''}" data-action="jump-to-day" data-date="${attr(d.date)}">
               <span class="bh-date"><b>${d.day}日</b><small>${weekdayShort(d.date)}</small></span>
-              <span class="bh-base">${C.formatYuan(d.baseCents, { noSymbol: true })}</span>
+              <span class="bh-base">${outside ? '未开始' : C.formatYuan(d.baseCents, { noSymbol: true })}</span>
               <span class="bh-spent">${C.formatYuan(d.spentCents, { noSymbol: true })}</span>
-              <span class="bh-carry ${d.carryOutCents < 0 ? 'negative' : ''}">${C.formatSigned(d.carryOutCents)}</span>
+              <span class="bh-carry ${d.carryOutCents < 0 ? 'negative' : ''}">${outside ? '—' : C.formatSigned(d.carryOutCents)}</span>
             </button>`;
           }).join('')}
         </div>
-        <p class="form-hint" style="margin-top:9px">结转 = 当天可用 − 当天消费。修改或删除历史消费后，这张表会重新计算。</p>`,
+        <p class="form-hint" style="margin-top:9px">结转 = 当天可用 − 当天消费。起始日前的消费只计入月度统计，不参与每日结转；期末结转余额不重复计入存款。</p>`,
       footer: `<button type="button" class="btn btn-soft" data-action="close-modal">关闭</button>`
     });
   }
@@ -2471,7 +2571,7 @@
         openCategoryDetail(target.dataset.id, state.statsMonth);
         return;
       case 'reset-filters':
-        state.filters = { payer: 'all', category: 'all' };
+        state.filters = { category: 'all' };
         renderView({ keepScroll: true });
         return;
       case 'repeat-last': {
@@ -2482,8 +2582,7 @@
           template: {
             categoryId: last.categoryId,
             amountCents: last.amountCents,
-            note: last.note,
-            payer: last.payer
+            note: last.note
           }
         });
         return;
@@ -2503,16 +2602,6 @@
         state.txEditor.categoryId = target.dataset.id;
         els.modalBox.querySelectorAll('.cat-pick').forEach(btn => {
           const active = btn.dataset.id === state.txEditor.categoryId;
-          btn.classList.toggle('is-active', active);
-          btn.setAttribute('aria-pressed', String(active));
-        });
-        return;
-      }
-      case 'pick-payer': {
-        if (!state.txEditor) return;
-        state.txEditor.payer = target.dataset.id;
-        els.modalBox.querySelectorAll('[data-role="payer-segment"] button').forEach(btn => {
-          const active = btn.dataset.id === state.txEditor.payer;
           btn.classList.toggle('is-active', active);
           btn.setAttribute('aria-pressed', String(active));
         });
@@ -2540,6 +2629,28 @@
           isNew: true
         });
         renderBudgetModal();
+        return;
+      }
+      case 'budget-start-today': {
+        if (!state.budgetDraft) return;
+        syncBudgetDraftFromDom();
+        if (state.budgetDraft.month !== currentMonth()) {
+          showToast('只能把当前月份的起始日设为今天', { type: 'error' });
+          return;
+        }
+        const radio = els.modalBox.querySelector('input[name="budgetStartMode"][value="custom"]');
+        if (radio) radio.checked = true;
+        const input = els.modalBox.querySelector('#budgetStartDate');
+        if (input) input.value = state.today;
+        const wrap = els.modalBox.querySelector('#budgetCustomStart');
+        if (wrap) wrap.hidden = false;
+        els.modalBox.querySelectorAll('[data-start-option]').forEach(el => {
+          const r = el.querySelector('input[type="radio"]');
+          el.classList.toggle('is-active', !!r && r.checked);
+        });
+        state.budgetDraft.startMode = 'custom';
+        state.budgetDraft.startDate = state.today;
+        updateBudgetPreview();
         return;
       }
       case 'budget-remove-expense': {
@@ -2696,10 +2807,38 @@
       }
       if (target.matches('[data-filter]')) {
         const key = target.dataset.filter;
-        if (key === 'payer' || key === 'category') {
+        if (key === 'category') {
           state.filters[key] = target.value;
           renderView({ keepScroll: true });
         }
+        return;
+      }
+      if (target.matches('[data-role="budget-start-date"]')) {
+        if (!state.budgetDraft) return;
+        state.budgetDraft.startDate = target.value;
+        updateBudgetPreview();
+        return;
+      }
+      if (target.matches('input[name="budgetStartMode"]')) {
+        if (!state.budgetDraft) return;
+        syncBudgetDraftFromDom();
+        const mode = target.value === 'custom' ? 'custom' : 'month';
+        state.budgetDraft.startMode = mode;
+        const wrap = els.modalBox.querySelector('#budgetCustomStart');
+        if (wrap) wrap.hidden = mode !== 'custom';
+        els.modalBox.querySelectorAll('[data-start-option]').forEach(el => {
+          const radio = el.querySelector('input[type="radio"]');
+          el.classList.toggle('is-active', !!radio && radio.checked);
+        });
+        if (mode === 'custom') {
+          const input = els.modalBox.querySelector('#budgetStartDate');
+          if (input) {
+            const valid = C.isValidDateKey(input.value) && input.value.slice(0, 7) === state.budgetDraft.month;
+            if (!valid) input.value = state.budgetDraft.month === currentMonth() ? state.today : `${state.budgetDraft.month}-01`;
+            state.budgetDraft.startDate = input.value;
+          }
+        }
+        updateBudgetPreview();
         return;
       }
       if (target.matches('[data-role="budget-month"]')) {

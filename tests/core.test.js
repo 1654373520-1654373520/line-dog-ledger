@@ -314,3 +314,187 @@ test('消费日期必须落在目标月份，不会串月', () => {
   const b = C.computeMonth('2026-11', data);
   assert.equal(b.totalSpentCents, 1000);
 });
+
+/* ---------------- v1.1 主动存款 / 起始日 / 存款统计 ---------------- */
+
+function v11Data(options) {
+  const o = options || {};
+  const month = o.month || '2026-11';
+  return {
+    settings: { ...C.DEFAULT_SETTINGS, carryOverMonthEnd: !!o.carry },
+    plans: [C.normalizePlan({
+      month,
+      incomesCents: { me: 500000, partner: 500000, other: 0 },
+      savingsCents: o.savings == null ? 200000 : o.savings,
+      budgetStartMode: o.startDate ? 'custom' : 'month',
+      budgetStartDate: o.startDate || `${month}-01`,
+      updatedAt: '2026-11-01T00:00:00.000Z',
+      updatedBy: 'dev-a'
+    })],
+    fixedExpenses: [
+      expense('v1', month, 200000, '必要开支')
+    ],
+    transactions: o.transactions || [],
+    categories: C.DEFAULT_CATEGORIES.map(c => ({ ...c, archived: false }))
+  };
+}
+
+test('v1.1 测试1：主动存款 2000、固定 2000，收入 10000，可支配 6000', () => {
+  const b = C.computeMonth('2026-11', v11Data());
+  assert.equal(b.incomeCents, 1000000);
+  assert.equal(b.activeSavingsCents, 200000);
+  assert.equal(b.fixedTotalCents, 200000);
+  assert.equal(b.disposableCents, 600000);
+});
+
+test('v1.1 测试2：主动存款 2000 + 剩余 1500 = 本月存款 3500', () => {
+  const data = v11Data({
+    transactions: [
+      tx('s1', '2026-11-27', 100000),
+      tx('s2', '2026-11-28', 120000),
+      tx('s3', '2026-11-29', 120000),
+      tx('s4', '2026-11-30', 110000)
+    ]
+  });
+  const b = C.computeMonth('2026-11', data);
+  assert.equal(b.totalSpentCents, 450000);
+  assert.equal(b.disposableRemainingCents, 150000);
+  assert.equal(b.savingsCents, 350000);
+});
+
+test('v1.1 测试3：11月27日开始，6000 分 4 天，每天 1500', () => {
+  const b = C.computeMonth('2026-11', v11Data({ startDate: '2026-11-27' }));
+  assert.equal(b.budgetStartDate, '2026-11-27');
+  assert.equal(b.budgetDays, 4);
+  assert.equal(b.averageDailyCents, 150000);
+  assert.deepEqual(
+    b.dayList.slice(26).map(d => d.baseCents),
+    [150000, 150000, 150000, 150000]
+  );
+  assert.equal(b.dayList[25].inBudgetPeriod, false);
+  assert.equal(b.dayList[25].baseCents, 0);
+  assert.equal(b.dayList[25].carryOutCents, 0);
+});
+
+test('v1.1 测试4：起始日前消费计入月度统计，但不参与结转', () => {
+  const data = v11Data({
+    startDate: '2026-11-27',
+    transactions: [
+      tx('old1', '2026-11-01', 300000),
+      tx('old2', '2026-11-26', 200000),
+      tx('active1', '2026-11-27', 100000)
+    ]
+  });
+  const b = C.computeMonth('2026-11', data);
+  assert.equal(b.preStartSpentCents, 500000);
+  assert.equal(b.activeSpentCents, 100000);
+  assert.equal(b.totalSpentCents, 600000);
+  assert.equal(b.dayList[0].spentCents, 300000);
+  assert.equal(b.dayList[0].carryOutCents, 0);
+  assert.equal(b.dayList[26].availableCents, 150000);
+  assert.equal(b.dayList[26].carryOutCents, 50000);
+  // 月度统计仍包含起始日前消费
+  const stats = C.categoryBreakdown(data.transactions, data.categories);
+  assert.equal(stats.totalCents, 600000);
+});
+
+test('v1.1 测试5：27日少花500，28日可用增加500', () => {
+  const data = v11Data({
+    startDate: '2026-11-27',
+    transactions: [tx('c1', '2026-11-27', 100000)]
+  });
+  const b = C.computeMonth('2026-11', data);
+  assert.equal(b.dayList[26].baseCents, 150000);
+  assert.equal(b.dayList[26].carryOutCents, 50000);
+  assert.equal(b.dayList[27].availableCents, 200000);
+});
+
+test('v1.1 测试6：27日超支100，28日可用减少100', () => {
+  const data = v11Data({
+    startDate: '2026-11-27',
+    transactions: [tx('o1', '2026-11-27', 160000)]
+  });
+  const b = C.computeMonth('2026-11', data);
+  assert.equal(b.dayList[26].overCents, 10000);
+  assert.equal(b.dayList[26].carryOutCents, -10000);
+  assert.equal(b.dayList[27].availableCents, 140000);
+});
+
+test('v1.1 测试8：本月存款不重复叠加期末结转', () => {
+  const data = v11Data({
+    startDate: '2026-11-27',
+    transactions: [
+      tx('d1', '2026-11-27', 100000),
+      tx('d2', '2026-11-28', 120000),
+      tx('d3', '2026-11-29', 120000),
+      tx('d4', '2026-11-30', 110000)
+    ]
+  });
+  const b = C.computeMonth('2026-11', data);
+  assert.equal(b.finalCarryCents, 150000);
+  assert.equal(b.savingsCents, 350000);
+  assert.equal(b.savingsCents, b.activeSavingsCents + b.disposableRemainingCents);
+  assert.notEqual(b.savingsCents, b.activeSavingsCents + b.disposableRemainingCents + b.finalCarryCents);
+});
+
+test('v1.1 每月主动存款与起始日互相独立', () => {
+  const nov = v11Data({ startDate: '2026-11-27' });
+  const dec = v11Data({
+    month: '2026-12',
+    savings: 0,
+    startDate: '2026-12-01'
+  });
+  const data = {
+    ...nov,
+    plans: [...nov.plans, ...dec.plans],
+    fixedExpenses: [...nov.fixedExpenses, ...dec.fixedExpenses],
+    transactions: []
+  };
+  const nb = C.computeMonth('2026-11', data);
+  const db = C.computeMonth('2026-12', data);
+  assert.equal(nb.activeSavingsCents, 200000);
+  assert.equal(nb.budgetStartDate, '2026-11-27');
+  assert.equal(db.activeSavingsCents, 0);
+  assert.equal(db.budgetStartDate, '2026-12-01');
+});
+
+test('v1.1 超支导致存款为负时正确显示负数', () => {
+  const data = v11Data({
+    startDate: '2026-11-27',
+    transactions: [tx('neg', '2026-11-27', 900000)]
+  });
+  const b = C.computeMonth('2026-11', data);
+  assert.equal(b.disposableRemainingCents, -300000);
+  assert.equal(b.savingsCents, -100000);
+});
+
+test('v1.1 旧计划默认主动存款 0、从月初开始', () => {
+  const old = C.normalizePlan({
+    month: '2026-11',
+    incomesCents: { me: 500000, partner: 500000, other: 0 },
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    updatedBy: 'old-device'
+  });
+  assert.equal(old.savingsCents, 0);
+  assert.equal(old.budgetStartMode, 'month');
+  assert.equal(old.budgetStartDate, '2026-11-01');
+});
+
+test('v1.1 自定义起始日期越界自动回退月初', () => {
+  assert.equal(C.normalizeBudgetStartDate('2026-11', '2026-12-01'), '2026-11-01');
+  assert.equal(C.normalizeBudgetStartDate('2026-11', '2026-11-31'), '2026-11-01');
+  assert.equal(C.normalizeBudgetStartDate('2026-11', '2026-11-27'), '2026-11-27');
+  assert.equal(C.budgetDayCount('2026-11', '2026-11-27'), 4);
+});
+
+test('v1.1 新记录未指定付款人，计入未指定历史桶', () => {
+  const txNew = tx('n1', '2026-11-27', 1000, { payer: null });
+  const m = C.memberBreakdown([txNew], C.DEFAULT_SETTINGS);
+  assert.equal(m.unassigned.amountCents, 1000);
+  assert.equal(m.hasHistoricalPayer, false);
+  const txOld = tx('n2', '2026-11-27', 1000, { payer: 'partner' });
+  const m2 = C.memberBreakdown([txNew, txOld], C.DEFAULT_SETTINGS);
+  assert.equal(m2.unassigned.amountCents, 1000);
+  assert.equal(m2.partner.amountCents, 1000);
+  assert.equal(m2.hasHistoricalPayer, true);
+});

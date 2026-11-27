@@ -80,6 +80,9 @@ line-dog-ledger-pages-deploy
 
 点击页面底部 **Generate token**。
 
+> 备选：Classic Token 勾选 `repo` 也可以直接运行同一部署脚本（权限范围更大，用完立即撤销）。  
+> Fine-grained Token 无法创建仓库，所以必须先手动建空仓库；如果创建后仍返回 403/404，请确认 Repository access 包含该仓库且 Contents 是 Read and write。
+
 复制以 `github_pat_` 开头的 Token。**这个字符串只显示一次。**
 
 > ❌ 不要给 Administration、Actions、Workflows、Secrets 等权限。  
@@ -100,10 +103,11 @@ Remove-Item Env:GITHUB_TOKEN
 脚本会：
 
 1. 检查仓库和 Token 权限；
-2. 把 32 个应用/文档文件通过 GitHub Git Data API 上传；
-3. 创建提交并推送到 `main`；
-4. 自动配置 Pages 的发布源为 `main` + `/ (root)`；
-5. 轮询构建状态并打印最终网址。
+2. 把项目应用/文档文件通过 GitHub Git Data API 上传；
+3. 如果是空仓库，先创建一个极小的初始化提交，再上传全部文件；
+4. 创建提交并推送到 `main`；
+5. 自动配置 Pages 的发布源为 `main` + `/ (root)`；
+6. 轮询构建状态并打印最终网址。
 
 部署完成后马上回到 **<https://github.com/settings/tokens?type=beta>**，点击这个 Token → **Revoke**。
 
@@ -192,7 +196,7 @@ GitHub Pages 会自动重建。
 如果修改了被 Service Worker 缓存的 `css/`、`js/`、`index.html`，请同时修改 `sw.js` 顶部的：
 
 ```js
-const CACHE_VERSION = 'line-dog-ledger-v1.0.1';
+const CACHE_VERSION = 'line-dog-ledger-v1.1.1';
 ```
 
 否则已经安装过的用户可能仍使用旧缓存。版本号递增即可，旧缓存会被自动清理。

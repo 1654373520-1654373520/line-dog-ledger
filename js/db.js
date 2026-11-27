@@ -10,7 +10,7 @@
   'use strict';
 
   const DB_NAME = 'line-dog-ledger-db';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORES = [
     'settings',
     'categories',
@@ -54,7 +54,7 @@
     });
   }
 
-  function upgrade(db) {
+  function upgrade(db, oldVersion, transaction) {
     createStore(db, 'settings', { keyPath: 'key' });
     createStore(db, 'categories', { keyPath: 'id' }, [
       { name: 'sort', keyPath: 'sort' }
@@ -68,6 +68,51 @@
       { name: 'updatedAt', keyPath: 'updatedAt' }
     ]);
     createStore(db, 'meta', { keyPath: 'key' });
+
+    // v1 -> v2：只给已有月度计划补默认字段，不修改收入/时间戳/其他记录。
+    if (oldVersion < 2 && transaction) {
+      migratePlansToV2(transaction);
+    }
+  }
+
+  function migratePlansToV2(transaction) {
+    if (!transaction.objectStoreNames.contains('plans')) return;
+    const store = transaction.objectStore('plans');
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      const plan = cursor.value || {};
+      const month = String(plan.month || '');
+      const fallbackStart = /^\d{4}-\d{2}$/.test(month) ? `${month}-01` : '';
+      let changed = false;
+
+      if (!Number.isFinite(plan.savingsCents)) {
+        plan.savingsCents = 0;
+        changed = true;
+      }
+      const validCustom = plan.budgetStartMode === 'custom' &&
+        typeof plan.budgetStartDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(plan.budgetStartDate) &&
+        plan.budgetStartDate.slice(0, 7) === month;
+      if (!validCustom && plan.budgetStartMode !== 'month') {
+        plan.budgetStartMode = 'month';
+        changed = true;
+      }
+      if (plan.budgetStartMode === 'custom') {
+        if (!validCustom) {
+          plan.budgetStartMode = 'month';
+          plan.budgetStartDate = fallbackStart;
+          changed = true;
+        }
+      } else if (plan.budgetStartDate !== fallbackStart) {
+        plan.budgetStartDate = fallbackStart;
+        changed = true;
+      }
+
+      if (changed) cursor.update(plan);
+      cursor.continue();
+    };
   }
 
   function open() {
@@ -76,8 +121,8 @@
     dbPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = event => {
-        // 只补建缺失结构；已有 store 与记录一律保留。
-        upgrade(request.result, event.oldVersion || 0);
+        // 只补建缺失结构，并为已有月度计划补默认字段；已有记录一律保留。
+        upgrade(request.result, event.oldVersion || 0, request.transaction);
       };
       request.onsuccess = () => {
         const db = request.result;

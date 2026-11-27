@@ -15,7 +15,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
   const APP_FORMAT = 'line-dog-ledger';
   const MAX_CENTS = 99999999999; // 999,999,999.99 元
   const DEVICE_KEY = 'line-dog-ledger-device-id';
@@ -23,8 +23,11 @@
   const PAYERS = [
     { id: 'me', label: '我' },
     { id: 'partner', label: '女朋友' },
-    { id: 'shared', label: '共同' }
+    { id: 'shared', label: '共同' },
+    { id: 'unassigned', label: '未指定' }
   ];
+
+  const HISTORICAL_PAYERS = ['me', 'partner', 'shared'];
 
   const DEFAULT_CATEGORIES = [
     { id: 'cat-food',      name: '日常饮食', emoji: '🍚', color: '#ef9f9f', sort: 10 },
@@ -212,6 +215,22 @@
     return dateKey(x);
   }
 
+  function normalizeBudgetStartDate(month, startDate) {
+    if (!/^\d{4}-\d{2}$/.test(String(month || ''))) return '';
+    const fallback = `${month}-01`;
+    const value = String(startDate || '');
+    if (!isValidDateKey(value) || value.slice(0, 7) !== month) return fallback;
+    return value;
+  }
+
+  function budgetDayCount(month, startDate) {
+    const days = daysInMonth(month);
+    if (!days) return 0;
+    const start = normalizeBudgetStartDate(month, startDate);
+    const startDay = Number(start.slice(8, 10)) || 1;
+    return Math.max(0, days - startDay + 1);
+  }
+
   function weekdayLabel(date) {
     const [y, m, d] = String(date).split('-').map(Number);
     return ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][
@@ -244,14 +263,23 @@
 
   function normalizePlan(plan) {
     const p = plan || {};
+    const month = String(p.month || '');
     const incomes = p.incomesCents || {};
+    const wantsCustom = p.budgetStartMode === 'custom';
+    const customDate = normalizeBudgetStartDate(month, p.budgetStartDate);
+    const hasCustom = wantsCustom && !!p.budgetStartDate &&
+      isValidDateKey(p.budgetStartDate) && String(p.budgetStartDate).slice(0, 7) === month;
+    const startMode = hasCustom ? 'custom' : 'month';
     return {
-      month: String(p.month || ''),
+      month,
       incomesCents: {
         me: clampCents(incomes.me),
         partner: clampCents(incomes.partner),
         other: clampCents(incomes.other)
       },
+      savingsCents: Math.max(0, clampCents(p.savingsCents)),
+      budgetStartMode: startMode,
+      budgetStartDate: startMode === 'custom' ? customDate : `${month}-01`,
       note: safeString(p.note, 200),
       updatedAt: p.updatedAt || SEED_AT,
       updatedBy: p.updatedBy || 'unknown',
@@ -282,7 +310,9 @@
       amountCents: Math.max(0, clampCents(t.amountCents)),
       categoryId: String(t.categoryId || 'cat-other'),
       categoryName: safeString(t.categoryName, 50),
-      payer: ['me', 'partner', 'shared'].includes(t.payer) ? t.payer : 'shared',
+      // 付款人选择已在 v1.1 移除。历史记录的 me/partner/shared 原样保留；
+      // 新记录为 null，不参与“历史付款人”统计。
+      payer: HISTORICAL_PAYERS.includes(t.payer) ? t.payer : null,
       note: safeString(t.note, 200),
       createdAt: t.createdAt || new Date().toISOString(),
       updatedAt: t.updatedAt || t.createdAt || new Date().toISOString(),
@@ -347,11 +377,15 @@
   /**
    * 计算一个月的完整每日预算。
    *
-   * 可支配预算 = 家庭总收入 - 必要固定开支
+   * 可支配预算 = 家庭总收入 - 主动存款 - 必要固定开支
    * 本月总预算 = 可支配预算 + 可选的上月末正结余
-   * 基础日预算 = 本月总预算按当月实际天数精确分配（分）
+   * 基础日预算 = 本月总预算 ÷ 预算起始日到月末的天数
    * 某日可用 = 当日基础预算 + 前一日结转
    * 当日结转 = 当日可用 - 当日消费
+   *
+   * 起始日之前的消费仍计入月度消费统计，但不参与每日结转。
+   * 本月存款 = 主动存款 + (可支配预算 - 本月全部日常消费)
+   * 最终结转余额不重复叠加进存款。
    */
   function computeMonth(month, data, options) {
     const opts = options || {};
@@ -367,7 +401,8 @@
     const expenses = activeExpenses((data.fixedExpenses || []).filter(e => e.month === month));
     const fixedTotal = expenses.reduce((sum, e) => sum + e.amountCents, 0);
     const incomeTotal = plan.incomesCents.me + plan.incomesCents.partner + plan.incomesCents.other;
-    const disposable = incomeTotal - fixedTotal;
+    const activeSavings = plan.savingsCents;
+    const disposable = incomeTotal - activeSavings - fixedTotal;
 
     let carryIn = 0;
     if (settings.carryOverMonthEnd && depth < 36) {
@@ -378,29 +413,57 @@
       }
     }
 
+    const startDate = normalizeBudgetStartDate(month, plan.budgetStartDate);
+    const startDay = Number(startDate.slice(8, 10)) || 1;
+    const budgetDays = budgetDayCount(month, startDate);
     const totalBudget = disposable + carryIn;
-    const bases = allocateEvenly(totalBudget, days);
+    const bases = allocateEvenly(totalBudget, budgetDays);
     const spentMap = transactionDayMap(data.transactions || [], month);
     const dayList = [];
     let runningCarry = 0;
     let totalSpent = 0;
+    let activeSpent = 0;
+    let preStartSpent = 0;
     let totalOver = 0;
     let overDays = 0;
     let lastSpentCarry = 0;
 
     for (let i = 0; i < days; i++) {
-      const date = dayKeyOfMonth(month, i + 1);
+      const day = i + 1;
+      const date = dayKeyOfMonth(month, day);
       const spent = spentMap[date] || 0;
-      const available = bases[i] + runningCarry;
+      totalSpent += spent;
+      const inBudgetPeriod = day >= startDay;
+
+      if (!inBudgetPeriod) {
+        preStartSpent += spent;
+        dayList.push({
+          day,
+          date,
+          inBudgetPeriod: false,
+          baseCents: 0,
+          carryInCents: 0,
+          availableCents: 0,
+          spentCents: spent,
+          remainingCents: 0,
+          carryOutCents: 0,
+          overCents: 0
+        });
+        continue;
+      }
+
+      const activeIndex = day - startDay;
+      const available = bases[activeIndex] + runningCarry;
       const carryOut = available - spent;
       const over = spent > available ? spent - available : 0;
       if (over > 0) { totalOver += over; overDays++; }
-      totalSpent += spent;
+      activeSpent += spent;
       if (spent > 0) lastSpentCarry = carryOut;
       dayList.push({
-        day: i + 1,
+        day,
         date,
-        baseCents: bases[i],
+        inBudgetPeriod: true,
+        baseCents: bases[activeIndex],
         carryInCents: runningCarry,
         availableCents: available,
         spentCents: spent,
@@ -415,6 +478,9 @@
     const todayIndex = dateInMonth(today, month) ? Number(today.slice(8, 10)) - 1 : -1;
     const todayEntry = todayIndex >= 0 ? dayList[todayIndex] : null;
     const txMonth = liveTransactions(data.transactions || []).filter(t => dateInMonth(t.date, month));
+    // 月度“可支配剩余”包含起始日之前的历史消费（计入统计但不进入每日结转）。
+    const disposableRemaining = disposable - totalSpent;
+    const savings = activeSavings + disposableRemaining;
     const budget = {
       month,
       days,
@@ -424,20 +490,30 @@
       fixedTotalCents: fixedTotal,
       incomeCents: incomeTotal,
       incomesCents: { ...plan.incomesCents },
+      activeSavingsCents: activeSavings,
       disposableCents: disposable,
+      disposableRemainingCents: disposableRemaining,
       carryInCents: carryIn,
       totalBudgetCents: totalBudget,
-      averageDailyCents: Math.floor(totalBudget / days),
+      budgetStartMode: plan.budgetStartMode,
+      budgetStartDate: startDate,
+      budgetStartDay: startDay,
+      budgetDays,
+      averageDailyCents: budgetDays ? Math.trunc(totalBudget / budgetDays) : 0,
       dayList,
       todayEntry,
       totalSpentCents: totalSpent,
+      activeSpentCents: activeSpent,
+      preStartSpentCents: preStartSpent,
       remainingCents: totalBudget - totalSpent,
       finalCarryCents: runningCarry,
       totalOverCents: totalOver,
       overDays,
       // 截至最后一次消费后的待补超支；后续日期若已自然回补则为 0。
       currentDeficitCents: Math.max(0, -lastSpentCarry),
-      savingsCents: incomeTotal - fixedTotal - totalSpent,
+      // 主动存款 + 本月可支配剩余；不叠加最终结转，避免重复计存款。
+      savingsCents: savings,
+      totalExpenseCents: fixedTotal + totalSpent,
       hasPlan: !!planRaw,
       hasIncome: incomeTotal > 0,
       transactionCount: txMonth.length
@@ -480,16 +556,19 @@
     const s = normalizeSettings(settings);
     const result = {
       totalCents: 0,
+      hasHistoricalPayer: false,
       me: { id: 'me', label: s.meName, amountCents: 0, percent: 0 },
       partner: { id: 'partner', label: s.partnerName, amountCents: 0, percent: 0 },
-      shared: { id: 'shared', label: '共同', amountCents: 0, percent: 0 }
+      shared: { id: 'shared', label: '共同', amountCents: 0, percent: 0 },
+      unassigned: { id: 'unassigned', label: '未指定', amountCents: 0, percent: 0 }
     };
     for (const t of liveTransactions(transactions)) {
-      const payer = result[t.payer] ? t.payer : 'shared';
+      const payer = HISTORICAL_PAYERS.includes(t.payer) ? t.payer : 'unassigned';
+      if (payer !== 'unassigned') result.hasHistoricalPayer = true;
       result[payer].amountCents += t.amountCents;
       result.totalCents += t.amountCents;
     }
-    ['me', 'partner', 'shared'].forEach(k => {
+    ['me', 'partner', 'shared', 'unassigned'].forEach(k => {
       result[k].percent = percent(result[k].amountCents, result.totalCents, 1);
     });
     return result;
@@ -535,11 +614,13 @@
       return {
         month,
         incomeCents: b.incomeCents,
+        activeSavingsCents: b.activeSavingsCents,
         fixedTotalCents: b.fixedTotalCents,
         spentCents: b.totalSpentCents,
         expenseCents: b.fixedTotalCents + b.totalSpentCents,
         savingsCents: b.savingsCents,
-        remainingCents: b.remainingCents
+        remainingCents: b.disposableRemainingCents,
+        budgetStartDate: b.budgetStartDate
       };
     });
   }
@@ -687,7 +768,7 @@
     return {
       format: APP_FORMAT,
       schema: SCHEMA_VERSION,
-      appVersion: opts.appVersion || '1.0.0',
+      appVersion: opts.appVersion || '1.1.0',
       scope,
       ...(scope === 'month' ? { month } : {}),
       exportedAt: new Date().toISOString(),
@@ -751,7 +832,8 @@
     const s = normalizeSettings(settings);
     if (payer === 'me') return s.meName;
     if (payer === 'partner') return s.partnerName;
-    return '共同';
+    if (payer === 'shared') return '共同';
+    return '未指定';
   }
 
   function categoryFor(tx, categories) {
@@ -786,6 +868,7 @@
 
   function dogMoodFor(todayEntry) {
     if (!todayEntry) return 'happy';
+    if (todayEntry.inBudgetPeriod === false) return 'happy';
     if (todayEntry.overCents > 0) return 'sad';
     if (todayEntry.availableCents > 0) {
       const ratio = todayEntry.remainingCents / todayEntry.availableCents;
@@ -818,6 +901,7 @@
     MAX_CENTS,
     SEED_AT,
     PAYERS,
+    HISTORICAL_PAYERS,
     DEFAULT_CATEGORIES,
     DEFAULT_SETTINGS,
     // utils
@@ -827,6 +911,7 @@
     dateKey, monthKey, isValidDateKey, daysInMonth, addMonths, compareMonth,
     dayKeyOfMonth, dateInMonth, addDays, weekdayLabel, nowTime,
     dateLabelCN, fullDateLabelCN, monthLabelCN, greeting,
+    normalizeBudgetStartDate, budgetDayCount,
     // budget
     allocateEvenly, normalizePlan, normalizeFixedExpense, normalizeTransaction,
     normalizeCategory, normalizeSettings, computeMonth, transactionDayMap,

@@ -1,9 +1,9 @@
-/* 线条小狗 · 情侣家庭记账本 — Service Worker
+﻿/* 线条小狗 · 情侣家庭记账本 — Service Worker
  * 离线优先缓存应用外壳。账本数据不在缓存中，只存放在 IndexedDB。
  */
 'use strict';
 
-const CACHE_VERSION = 'line-dog-ledger-v1.3.0';
+const CACHE_VERSION = 'line-dog-ledger-v1.4.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,20 +13,20 @@ const APP_SHELL = [
   './js/db.js',
   './js/app.js',
   './manifest.webmanifest',
-  './assets/dogs/nav-home-normal.png',
-  './assets/dogs/nav-home-active.png',
-  './assets/dogs/nav-diary-normal.png',
-  './assets/dogs/nav-diary-active.png',
-  './assets/dogs/nav-statistics-normal.png',
-  './assets/dogs/nav-statistics-active.png',
-  './assets/dogs/nav-settings-normal.png',
-  './assets/dogs/nav-settings-active.png',
-  './assets/dogs/recent-expense.png',
-  './assets/dogs/daily-detail.png',
-  './assets/dogs/category-statistics.png',
-  './assets/dogs/family-settings.png',
-  './assets/dogs/our-home-1.png',
-  './assets/dogs/our-home-2.png'
+  './assets/dogs/transparent/nav-home-normal.png',
+  './assets/dogs/transparent/nav-home-active.png',
+  './assets/dogs/transparent/nav-diary-normal.png',
+  './assets/dogs/transparent/nav-diary-active.png',
+  './assets/dogs/transparent/nav-statistics-normal.png',
+  './assets/dogs/transparent/nav-statistics-active.png',
+  './assets/dogs/transparent/nav-settings-normal.png',
+  './assets/dogs/transparent/nav-settings-active.png',
+  './assets/dogs/transparent/recent-expense.png',
+  './assets/dogs/transparent/daily-detail.png',
+  './assets/dogs/transparent/category-statistics.png',
+  './assets/dogs/transparent/family-settings.png',
+  './assets/dogs/transparent/our-home-1.png',
+  './assets/dogs/transparent/our-home-2.png'
 ];
 
 self.addEventListener('install', event => {
@@ -88,3 +88,4 @@ self.addEventListener('fetch', event => {
     })
   );
 });
+

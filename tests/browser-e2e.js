@@ -277,7 +277,7 @@ function startChrome(profile) {
         const imgs = [...document.querySelectorAll('.home-sticker img, .nav-icon img')];
         return {
           count: imgs.length,
-          local: imgs.every(img => (img.getAttribute('src') || '').startsWith('assets/dogs/')),
+          local: imgs.every(img => (img.getAttribute('src') || '').startsWith('assets/dogs/transparent/')),
           loaded: imgs.every(img => img.complete && img.naturalWidth > 0),
           oldSvg: document.querySelectorAll('.dog-pair svg, .budget-status svg.dog, .empty-dog').length
         };
@@ -290,11 +290,25 @@ function startChrome(profile) {
     await check('14 张图片齐全且全部被代码引用', async () => {
       const app = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
       for (const file of DOG_FILES) {
-        assert.equal(fs.existsSync(path.join(ROOT, 'assets', 'dogs', file)), true, `缺少图片 ${file}`);
+        assert.equal(fs.existsSync(path.join(ROOT, 'assets', 'dogs', 'transparent', file)), true, `缺少图片 ${file}`);
         assert.match(app, new RegExp(file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `图片未接入 ${file}`);
       }
-      const statuses = await cdp.eval(`Promise.all(${JSON.stringify(DOG_FILES)}.map(f => fetch('assets/dogs/' + f).then(r => r.status)))`);
+      const statuses = await cdp.eval(`Promise.all(${JSON.stringify(DOG_FILES)}.map(f => fetch('assets/dogs/transparent/' + f).then(r => r.status)))`);
       assert.equal(statuses.every(s => s === 200), true, `图片请求失败：${JSON.stringify(statuses)}`);
+      const alpha = await cdp.eval(`Promise.all(${JSON.stringify(DOG_FILES)}.map(async f => {
+        const img = new Image();
+        img.src = 'assets/dogs/transparent/' + f;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const corner = g.getImageData(0, 0, 1, 1).data[3];
+        const center = g.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data[3];
+        return { file: f, corner, center };
+      }))`);
+      assert.equal(alpha.every(x => x.corner === 0), true, `图片仍有不透明矩形角：${JSON.stringify(alpha.filter(x => x.corner !== 0))}`);
+      assert.equal(alpha.every(x => x.center > 0), true, `图片中心没有主体：${JSON.stringify(alpha.filter(x => x.center === 0))}`);
     });
     await click('[data-action="edit-budget"]');
     await cdp.waitFor('document.querySelector("#budgetForm") !== null');
@@ -627,7 +641,7 @@ function startChrome(profile) {
         return {
           active: !!item?.classList.contains('is-active'),
           playing: !!item?.classList.contains('is-playing'),
-          local: (img?.getAttribute('src') || '').startsWith('assets/dogs/'),
+          local: (img?.getAttribute('src') || '').startsWith('assets/dogs/transparent/'),
           loaded: !!img && img.complete && img.naturalWidth > 0,
           activeShown: !!img && getComputedStyle(img).display !== 'none',
           normalHidden: !!normal && getComputedStyle(normal).display === 'none'

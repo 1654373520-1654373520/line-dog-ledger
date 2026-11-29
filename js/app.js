@@ -8,7 +8,7 @@
   const C = window.LedgerCore;
   const Crypto = window.LedgerCrypto;
   const DB = window.LedgerDB;
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const THEME_KEY = 'line-dog-ledger-theme';
   const LAST_VIEW_KEY = 'line-dog-ledger-last-view';
   const VIEWS = ['home', 'daily', 'stats', 'settings'];
@@ -186,7 +186,8 @@
 
   /* ============================================================
    * 本地线条小狗图片
-   * 只引用 assets/dogs/ 下用户提供的 14 张 PNG，不做抠图/改色/重命名。
+   * 原始 14 张 PNG 完整保留在 assets/dogs/；
+   * 页面只引用 assets/dogs/transparent/ 下的本地透明 PNG。
    * ============================================================ */
 
   const DOG_IMAGES = {
@@ -210,7 +211,7 @@
     const item = DOG_IMAGES[key];
     if (!item) return '';
     const alt = attr(item.alt);
-    return `<img class="dog-art ${cls || ''}" src="assets/dogs/${attr(item.file)}" alt="${alt}" width="${item.w}" height="${item.h}" loading="${loading || 'lazy'}" decoding="async" draggable="false">`;
+    return `<img class="dog-art ${cls || ''}" src="assets/dogs/transparent/${attr(item.file)}" alt="${alt}" width="${item.w}" height="${item.h}" loading="${loading || 'lazy'}" decoding="async" draggable="false">`;
   }
 
   /* ============================================================

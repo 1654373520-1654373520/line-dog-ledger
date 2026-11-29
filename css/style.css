@@ -2683,8 +2683,74 @@ body.modal-open .toast {
   }
 }
 
+/* ---------------- v1.4 真正透明贴纸 ---------------- */
+
+/* 透明 PNG 直接融入页面：去掉旧版用于遮背景的白底、边框、阴影 */
+.nav-icon,
+.nav-item.is-active .nav-icon {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.nav-item.is-active {
+  background: transparent;
+}
+.nav-icon .nav-img {
+  border-radius: 0;
+}
+.home-sticker-frame {
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.home-sticker-frame::before { display: none; }
+.home-sticker-img {
+  width: 100%;
+  height: auto;
+}
+.feature-art {
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.feature-art-img { width: 100%; height: 100%; }
+.family-photo-frame {
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.settings-hero .settings-dog-art {
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.day-list-art {
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
 /* 兼容不支持 color-mix 的较旧 Chromium：给出近似的浅色底 */
 @supports not (background: color-mix(in srgb, red 50%, #fff)) {
   .tx-icon { background: #fdf0e9; }
   .cat-admin-row .cat-emoji { background: #fdf0e9; }
 }
+

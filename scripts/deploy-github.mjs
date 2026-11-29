@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.github.com';
-const VERSION = '1.0.0';
+const VERSION = '1.3.0';
 
 function parseArgs(argv) {
   const args = {
@@ -96,7 +96,7 @@ const INCLUDE_ROOT = new Set([
   'index.html', 'manifest.webmanifest', 'sw.js', '.nojekyll', 'robots.txt',
   'README.md', 'package.json', '.gitignore', 'LICENSE'
 ]);
-const INCLUDE_DIRS = ['css', 'js', 'icons', 'docs', 'scripts', 'tests'];
+const INCLUDE_DIRS = ['css', 'js', 'assets', 'docs', 'scripts', 'tests'];
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'tests/artifacts', 'backups', 'private', '__pycache__']);
 
 function walk() {

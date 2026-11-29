@@ -40,6 +40,14 @@ const DEBUG_PORT = 9455;
 const BASE_PATH = '/line-dog-ledger';
 const BASE = `http://127.0.0.1:${PORT}${BASE_PATH}/`;
 const PASSWORD = 'xiaogou-2026';
+const DOG_FILES = [
+  'nav-home-normal.png', 'nav-home-active.png',
+  'nav-diary-normal.png', 'nav-diary-active.png',
+  'nav-statistics-normal.png', 'nav-statistics-active.png',
+  'nav-settings-normal.png', 'nav-settings-active.png',
+  'recent-expense.png', 'daily-detail.png', 'category-statistics.png',
+  'family-settings.png', 'our-home-1.png', 'our-home-2.png'
+];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 fs.mkdirSync(ARTIFACTS, { recursive: true });
@@ -51,6 +59,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml'
 };
 
@@ -263,6 +272,30 @@ function startChrome(profile) {
     await check('首页加载且无横向溢出', async () => {
       assert.equal(await cdp.eval('document.documentElement.scrollWidth <= window.innerWidth + 1'), true);
     });
+    await check('狗狗插画全部来自本地且成功加载', async () => {
+      const info = await cdp.eval(`(() => {
+        const imgs = [...document.querySelectorAll('.home-sticker img, .nav-icon img')];
+        return {
+          count: imgs.length,
+          local: imgs.every(img => (img.getAttribute('src') || '').startsWith('assets/dogs/')),
+          loaded: imgs.every(img => img.complete && img.naturalWidth > 0),
+          oldSvg: document.querySelectorAll('.dog-pair svg, .budget-status svg.dog, .empty-dog').length
+        };
+      })()`);
+      assert.ok(info.count >= 9, `狗狗图片数量不足：${info.count}`);
+      assert.equal(info.local, true, '存在非本地狗狗图片');
+      assert.equal(info.loaded, true, '有狗狗图片未成功加载');
+      assert.equal(info.oldSvg, 0, '旧狗狗绘制/图片容器仍存在');
+    });
+    await check('14 张图片齐全且全部被代码引用', async () => {
+      const app = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+      for (const file of DOG_FILES) {
+        assert.equal(fs.existsSync(path.join(ROOT, 'assets', 'dogs', file)), true, `缺少图片 ${file}`);
+        assert.match(app, new RegExp(file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `图片未接入 ${file}`);
+      }
+      const statuses = await cdp.eval(`Promise.all(${JSON.stringify(DOG_FILES)}.map(f => fetch('assets/dogs/' + f).then(r => r.status)))`);
+      assert.equal(statuses.every(s => s === 200), true, `图片请求失败：${JSON.stringify(statuses)}`);
+    });
     await click('[data-action="edit-budget"]');
     await cdp.waitFor('document.querySelector("#budgetForm") !== null');
     await check('预算弹窗包含主动存款与起始方式', async () => {
@@ -458,6 +491,8 @@ function startChrome(profile) {
       assert.equal(manifestInfo.errors?.length || 0, 0);
       assert.ok(manifestInfo.url.includes('/line-dog-ledger/manifest.webmanifest'));
       assert.ok(manifestInfo.data);
+      assert.equal(installability.installabilityErrors?.length || 0, 0,
+        `PWA 安装性错误：${JSON.stringify(installability.installabilityErrors || [])}`);
     });
     await cdp.send('Network.emulateNetworkConditions', {
       offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0
@@ -540,7 +575,7 @@ function startChrome(profile) {
     await click('[data-action="add-category"]');
     await cdp.waitFor('document.querySelector("#categoryForm") !== null');
     await fill('#catName', '宠物');
-    await fill('#catEmoji', '🐶');
+    await fill('#catEmoji', '🧸');
     await submit('button[form="categoryForm"]');
     await modalClosed();
     await sleep(300);
@@ -579,6 +614,33 @@ function startChrome(profile) {
       width: 390, height: 844, deviceScaleFactor: 2, mobile: true,
       screenOrientation: { type: 'portraitPrimary', angle: 0 }
     });
+    await nav('settings');
+
+    await nav('home');
+    await cdp.eval(`document.querySelector('.nav-item[data-nav="stats"]').click()`);
+    await sleep(90);
+    await check('底部导航点击播放独立小狗动画', async () => {
+      const info = await cdp.eval(`(() => {
+        const item = document.querySelector('.nav-item[data-nav="stats"]');
+        const img = item?.querySelector('.nav-img--active');
+        const normal = item?.querySelector('.nav-img--normal');
+        return {
+          active: !!item?.classList.contains('is-active'),
+          playing: !!item?.classList.contains('is-playing'),
+          local: (img?.getAttribute('src') || '').startsWith('assets/dogs/'),
+          loaded: !!img && img.complete && img.naturalWidth > 0,
+          activeShown: !!img && getComputedStyle(img).display !== 'none',
+          normalHidden: !!normal && getComputedStyle(normal).display === 'none'
+        };
+      })()`);
+      assert.equal(info.active, true);
+      assert.equal(info.playing, true);
+      assert.equal(info.local, true);
+      assert.equal(info.loaded, true);
+      assert.equal(info.activeShown, true);
+      assert.equal(info.normalHidden, true);
+    });
+    await nav('home');
     await nav('settings');
 
     console.log('\n[8] 加密导出与导入合并');

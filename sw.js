@@ -3,7 +3,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'line-dog-ledger-v1.1.0';
+const CACHE_VERSION = 'line-dog-ledger-v1.3.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,10 +13,20 @@ const APP_SHELL = [
   './js/db.js',
   './js/app.js',
   './manifest.webmanifest',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './assets/dogs/nav-home-normal.png',
+  './assets/dogs/nav-home-active.png',
+  './assets/dogs/nav-diary-normal.png',
+  './assets/dogs/nav-diary-active.png',
+  './assets/dogs/nav-statistics-normal.png',
+  './assets/dogs/nav-statistics-active.png',
+  './assets/dogs/nav-settings-normal.png',
+  './assets/dogs/nav-settings-active.png',
+  './assets/dogs/recent-expense.png',
+  './assets/dogs/daily-detail.png',
+  './assets/dogs/category-statistics.png',
+  './assets/dogs/family-settings.png',
+  './assets/dogs/our-home-1.png',
+  './assets/dogs/our-home-2.png'
 ];
 
 self.addEventListener('install', event => {

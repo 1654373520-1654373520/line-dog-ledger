@@ -8,7 +8,7 @@
   const C = window.LedgerCore;
   const Crypto = window.LedgerCrypto;
   const DB = window.LedgerDB;
-  const VERSION = '1.1.0';
+  const VERSION = '1.3.0';
   const THEME_KEY = 'line-dog-ledger-theme';
   const LAST_VIEW_KEY = 'line-dog-ledger-last-view';
   const VIEWS = ['home', 'daily', 'stats', 'settings'];
@@ -185,103 +185,32 @@
   }
 
   /* ============================================================
-   * 原创线条小狗插画
-   * 只使用基础几何与手绘曲线，不复制任何官方素材。
+   * 本地线条小狗图片
+   * 只引用 assets/dogs/ 下用户提供的 14 张 PNG，不做抠图/改色/重命名。
    * ============================================================ */
 
-  function dogFaceMarkup(variant, mood) {
-    const brown = variant === 'brown';
-    const fur = brown ? '#cb9777' : '#fffdf7';
-    const ear = brown ? '#b97f60' : '#f4e4d8';
-    const line = '#624b42';
-    const blush = brown ? '#e9a7a4' : '#f4b5b9';
-    const muzzle = brown ? '#efd0b8' : '#fff8ed';
+  const DOG_IMAGES = {
+    navHomeNormal: { file: 'nav-home-normal.png', alt: '两只小狗依偎在一起', w: 1084, h: 730 },
+    navHomeActive: { file: 'nav-home-active.png', alt: '小狗抱着抱枕', w: 380, h: 350 },
+    navDiaryNormal: { file: 'nav-diary-normal.png', alt: '白色小狗抱着爱心', w: 374, h: 350 },
+    navDiaryActive: { file: 'nav-diary-active.png', alt: '两只小狗抱在一起', w: 324, h: 332 },
+    navStatisticsNormal: { file: 'nav-statistics-normal.png', alt: '白色小狗抱着大爱心', w: 372, h: 314 },
+    navStatisticsActive: { file: 'nav-statistics-active.png', alt: '两只小狗开心跳舞', w: 384, h: 300 },
+    navSettingsNormal: { file: 'nav-settings-normal.png', alt: '棕色小狗趴着休息', w: 348, h: 326 },
+    navSettingsActive: { file: 'nav-settings-active.png', alt: '小狗举着扇子', w: 360, h: 378 },
+    recentExpense: { file: 'recent-expense.png', alt: '棕色小狗举着两颗爱心', w: 362, h: 362 },
+    dailyDetail: { file: 'daily-detail.png', alt: '白色小狗开心地躺着', w: 432, h: 350 },
+    categoryStatistics: { file: 'category-statistics.png', alt: '白色小狗戴着派对帽', w: 430, h: 364 },
+    familySettings: { file: 'family-settings.png', alt: '棕色小狗笑着挥手', w: 918, h: 722 },
+    ourHomeOne: { file: 'our-home-1.png', alt: '戴着鹿角的小白狗', w: 1004, h: 980 },
+    ourHomeTwo: { file: 'our-home-2.png', alt: '两只小狗在爱心里拥抱', w: 994, h: 814 }
+  };
 
-    let eyes = '';
-    let mouth = '';
-    let extras = '';
-
-    if (mood === 'sad') {
-      eyes = `
-        <path d="M36 45c2.5 2 5 2 7.5 0" fill="none"/>
-        <path d="M56.5 45c2.5 2 5 2 7.5 0" fill="none"/>
-        <path d="M33.5 51c-2.4 5-1.4 9.5 2.2 12 3-3.1 3.2-7.2 1-11.2Z" fill="#8dc6e6" stroke="#6fa9c9" stroke-width="1.5"/>
-        <path d="M66 52c2.4 5 1.3 9.4-2.4 11.8-2.8-3.2-3-7.1-.7-11Z" fill="#8dc6e6" stroke="#6fa9c9" stroke-width="1.5"/>`;
-      mouth = `<path d="M44.5 61c3.2-3.8 8-3.8 11 0" fill="none"/>`;
-    } else if (mood === 'warn') {
-      eyes = `
-        <ellipse cx="41" cy="46" rx="2.6" ry="3.4" fill="${line}" stroke="none"/>
-        <ellipse cx="59" cy="46" rx="2.6" ry="3.4" fill="${line}" stroke="none"/>
-        <path d="M36 39.5c2-1.5 4.5-1.6 6.4-.4M57.6 39.1c2-1.2 4.4-1.1 6.4.4" fill="none"/>`;
-      mouth = `<path d="M45 60.5h10" fill="none"/>`;
-      extras = `<path d="M77 25c1.7 3.7 1.8 7.4 0 11M80 30c2.2 1.2 3 3 2.6 5.1" fill="none" stroke-width="1.7" opacity=".6"/>`;
-    } else if (mood === 'celebrate') {
-      eyes = `
-        <path d="M36.5 47c2.8-3.8 6-3.8 8.7 0M54.8 47c2.8-3.8 6-3.8 8.7 0" fill="none"/>`;
-      mouth = `<path d="M44 57.5c1.7 5.7 10.3 5.7 12 0Z" fill="#a35f63" stroke="${line}"/><path d="M47 63.5c1.7 2.2 4.3 2.2 6 0" fill="#f3a9ad" stroke="none"/>`;
-      extras = `
-        <path d="M27 24l1 3.3 3.3 1-3.3 1-1 3.3-1-3.3-3.3-1 3.3-1 1-3.3Z" fill="#f6d78c" stroke="none"/>
-        <path d="M74 20l.8 2.7 2.7.8-2.7.8-.8 2.7-.8-2.7-2.7-.8 2.7-.8.8-2.7Z" fill="#f2bfc5" stroke="none"/>`;
-    } else {
-      eyes = `
-        <ellipse cx="41" cy="46" rx="2.7" ry="3.5" fill="${line}" stroke="none"/>
-        <ellipse cx="59" cy="46" rx="2.7" ry="3.5" fill="${line}" stroke="none"/>
-        <circle cx="42" cy="44.8" r=".9" fill="#fff" stroke="none"/>
-        <circle cx="60" cy="44.8" r=".9" fill="#fff" stroke="none"/>`;
-      mouth = `<path d="M45 58.5c1.6 2.7 3.3 4 5 4s3.4-1.3 5-4" fill="none"/>`;
-    }
-
-    return `
-      <g stroke="${line}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M30 35c-11-7-19 5-14 19 3 8 11 9 16 2" fill="${ear}"/>
-        <path d="M70 35c11-7 19 5 14 19-3 8-11 9-16 2" fill="${ear}"/>
-        <path d="M29 38c0-16 9-24 21-24s21 8 21 24v13c0 17-9 27-21 27S29 68 29 51Z" fill="${fur}"/>
-        <path d="M45 15c1.2-4.2 3-6 5-6s3.8 1.8 5 6" fill="none"/>
-        <ellipse cx="50" cy="57" rx="14" ry="11.5" fill="${muzzle}" stroke="none" opacity=".9"/>
-        ${eyes}
-        <path d="M46.5 51.5c1.2-1.3 2.3-1.6 3.5-1.6s2.3.3 3.5 1.6c-.4 2.3-1.7 3.4-3.5 3.4s-3.1-1.1-3.5-3.4Z" fill="${line}" stroke="none"/>
-        <path d="M50 55v2.2" fill="none"/>
-        ${mouth}
-        <ellipse cx="35.5" cy="55" rx="5.5" ry="3" fill="${blush}" stroke="none" opacity=".72"/>
-        <ellipse cx="64.5" cy="55" rx="5.5" ry="3" fill="${blush}" stroke="none" opacity=".72"/>
-        ${extras}
-      </g>`;
-  }
-
-  function dogFaceSvg(variant, mood, cls) {
-    return `<svg class="${cls || ''}" viewBox="0 0 100 100" role="img" aria-label="一只${mood === 'sad' ? '有点委屈' : mood === 'warn' ? '在提醒你' : mood === 'celebrate' ? '开心庆祝' : '开心'}的${variant === 'brown' ? '棕色' : '白色'}线条小狗">${dogFaceMarkup(variant, mood)}</svg>`;
-  }
-
-  function dogPairSvg(mood) {
-    const m = mood || 'happy';
-    return `
-      <svg viewBox="0 0 220 145" role="img" aria-label="白色小狗和棕色小狗依偎在一起">
-        <g class="dog-float">
-          <path d="M32 103C18 102 12 92 17 85c3-5 9-3 9 3 0 7 5 10 12 10Z" fill="#fffdf7" stroke="#624b42" stroke-width="2.4" stroke-linejoin="round"/>
-          <path d="M31 86c-15 6-18 27-5 36 12 9 50 8 61-3 9-9 3-27-10-34Z" fill="#fffdf7" stroke="#624b42" stroke-width="2.5" stroke-linejoin="round"/>
-          <ellipse cx="43" cy="124" rx="10" ry="6.5" fill="#fffdf7" stroke="#624b42" stroke-width="2.2"/>
-          <ellipse cx="76" cy="124" rx="10" ry="6.5" fill="#fffdf7" stroke="#624b42" stroke-width="2.2"/>
-          <path d="M40 124h.1M46 124h.1M73 124h.1M79 124h.1" stroke="#624b42" stroke-width="2" stroke-linecap="round"/>
-          <g transform="translate(9,4) scale(.9)">${dogFaceMarkup('white', m)}</g>
-          <path d="M38 87c11 8 25 8 36 0l-4 11c-8 6-20 6-28 0Z" fill="#f6dfe0" stroke="#624b42" stroke-width="2.2" stroke-linejoin="round"/>
-        </g>
-        <g class="dog-float dog-float-brown">
-          <path d="M203 103c14-1 20-11 15-18-3-5-9-3-9 3 0 7-5 10-12 10Z" fill="#cb9777" stroke="#624b42" stroke-width="2.4" stroke-linejoin="round"/>
-          <path d="M146 86c-14 6-17 27-4 36 12 9 50 8 61-3 9-9 3-27-10-34Z" fill="#cb9777" stroke="#624b42" stroke-width="2.5" stroke-linejoin="round"/>
-          <ellipse cx="160" cy="124" rx="10" ry="6.5" fill="#cb9777" stroke="#624b42" stroke-width="2.2"/>
-          <ellipse cx="193" cy="124" rx="10" ry="6.5" fill="#cb9777" stroke="#624b42" stroke-width="2.2"/>
-          <path d="M157 124h.1M163 124h.1M190 124h.1M196 124h.1" stroke="#624b42" stroke-width="2" stroke-linecap="round"/>
-          <g transform="translate(117,4) scale(.9)">${dogFaceMarkup('brown', m)}</g>
-          <path d="M156 87c11 8 25 8 36 0l-4 11c-8 6-20 6-28 0Z" fill="#c7dff0" stroke="#624b42" stroke-width="2.2" stroke-linejoin="round"/>
-        </g>
-        <g class="heart-float" stroke="#d98e9a" stroke-width="2" fill="#f6c8cc" stroke-linejoin="round">
-          <path d="M110 24c-4-7-14-4-12 4 1.5 5 7 9 12 12 5-3 10.5-7 12-12 2-8-8-11-12-4Z"/>
-        </g>
-      </svg>`;
-  }
-
-  function emptyDog() {
-    return dogFaceSvg('white', 'warn', 'empty-dog');
+  function dogArt(key, cls, loading) {
+    const item = DOG_IMAGES[key];
+    if (!item) return '';
+    const alt = attr(item.alt);
+    return `<img class="dog-art ${cls || ''}" src="assets/dogs/${attr(item.file)}" alt="${alt}" width="${item.w}" height="${item.h}" loading="${loading || 'lazy'}" decoding="async" draggable="false">`;
   }
 
   /* ============================================================
@@ -368,18 +297,21 @@
    * ============================================================ */
 
   const NAV_ITEMS = [
-    { view: 'home', label: '首页', icon: 'home' },
-    { view: 'daily', label: '每日记账', icon: 'ledger' },
-    { view: 'stats', label: '月度统计', icon: 'chart' },
-    { view: 'settings', label: '家庭设置', icon: 'settings' }
+    { view: 'home', label: '首页', normal: 'navHomeNormal', active: 'navHomeActive' },
+    { view: 'daily', label: '每日记账', normal: 'navDiaryNormal', active: 'navDiaryActive' },
+    { view: 'stats', label: '月度统计', normal: 'navStatisticsNormal', active: 'navStatisticsActive' },
+    { view: 'settings', label: '家庭设置', normal: 'navSettingsNormal', active: 'navSettingsActive' }
   ];
 
   function navMarkup() {
     return NAV_ITEMS.map(item => `
-      <a href="#${item.view}" class="nav-item ${state.view === item.view ? 'is-active' : ''}"
-         ${state.view === item.view ? 'aria-current="page"' : ''}>
-        ${icon(item.icon)}
-        <span>${item.label}</span>
+      <a href="#${item.view}" class="nav-item nav-item--${attr(item.view)} ${state.view === item.view ? 'is-active' : ''}"
+         data-nav="${attr(item.view)}" ${state.view === item.view ? 'aria-current="page"' : ''}>
+        <span class="nav-icon" aria-hidden="true">
+          ${dogArt(item.normal, 'nav-img nav-img--normal', 'eager')}
+          ${dogArt(item.active, 'nav-img nav-img--active', 'eager')}
+        </span>
+        <span class="nav-label">${item.label}</span>
       </a>`).join('');
   }
 
@@ -401,6 +333,11 @@
     }
     els.view.innerHTML = html;
     els.nav.innerHTML = navMarkup();
+    if (state.navPulse) {
+      const pending = state.navPulse;
+      state.navPulse = null;
+      pulseNav(pending);
+    }
     els.offlineBanner.hidden = navigator.onLine;
     if (opts.scrollTop === 'top') {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -471,7 +408,7 @@
   function emptyState(title, body, actionHtml) {
     return `
       <div class="empty-state">
-        ${emptyDog()}
+        <div class="empty-mark" aria-hidden="true">${icon('heart')}</div>
         <h3>${esc(title)}</h3>
         <p>${esc(body)}</p>
         ${actionHtml || ''}
@@ -509,7 +446,10 @@
             <h1>${esc(greet)}</h1>
             <p class="home-sub">${esc(state.settings.familyName)}的小日子 ${icon('heart', '')}</p>
           </div>
-          <div class="dog-pair">${dogPairSvg(mood)}</div>
+          <div class="home-sticker" aria-hidden="true">
+            <div class="home-sticker-frame">${dogArt('navHomeNormal', 'home-sticker-img', 'eager')}</div>
+            <span class="home-sticker-note">一起好好生活</span>
+          </div>
         </header>
 
         ${setupNeeded ? `
@@ -533,8 +473,8 @@
           <div class="budget-amount ${isNegative ? 'is-negative' : ''} ${amountSizeClass}">
             <span class="cur">¥</span>${isNegative ? '−' : ''}${amountText}
           </div>
-          <div class="budget-status">
-            <span class="status-dog">${dogFaceSvg('white', mood)}</span>
+          <div class="budget-status status-${attr(mood)}">
+            <span class="status-mark" aria-hidden="true">${icon('heart')}</span>
             <span>${esc(statusMessage(entry, budget))}</span>
           </div>
           <div class="budget-equation">
@@ -577,12 +517,39 @@
           </div>
         </div>
 
-        <section class="section">
-          <div class="section-head">
-            <h2>最近消费</h2>
-            <button type="button" class="link-btn" data-action="go-daily">查看全部 ${icon('chevron')}</button>
+        <section class="home-family-card" aria-label="我们的小家">
+          <div class="family-card-head">
+            <span class="eyebrow">${icon('heart')} Our little home</span>
+            <h2>我们的小家</h2>
+            <p>${esc(state.settings.meName)} &amp; ${esc(state.settings.partnerName)}，一起把日子过成喜欢的样子。</p>
           </div>
-          <div class="card recent-card">
+          <div class="family-photos">
+            <figure class="family-photo family-photo--one">
+              <div class="family-photo-frame">${dogArt('ourHomeOne', 'family-photo-img')}</div>
+              <figcaption>一起长大</figcaption>
+            </figure>
+            <figure class="family-photo family-photo--two">
+              <div class="family-photo-frame">${dogArt('ourHomeTwo', 'family-photo-img')}</div>
+              <figcaption>抱抱</figcaption>
+            </figure>
+          </div>
+          <div class="family-mini">
+            <span><b>${C.formatYuan(saving)}</b><em>本月存款</em></span>
+            <span><b class="${budget.disposableRemainingCents < 0 ? 'negative' : ''}">${C.formatYuan(budget.disposableRemainingCents)}</b><em>可支配剩余</em></span>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="card feature-card recent-card">
+            <div class="feature-head">
+              <div class="feature-copy">
+                <span class="eyebrow">Recent</span>
+                <h2>最近消费</h2>
+                <button type="button" class="text-link" data-action="go-daily">查看全部 ${icon('chevron')}</button>
+              </div>
+              <div class="feature-art">${dogArt('recentExpense', 'feature-art-img')}</div>
+            </div>
+            <div class="feature-rule" aria-hidden="true"></div>
             ${recent.length ? `<div class="tx-list">${recent.map(t => txRowMarkup(t, { showDate: true })).join('')}</div>` :
               emptyState('今天还没有消费', '记下第一笔，小狗会帮你把预算慢慢安排好。', '<button type="button" class="btn btn-primary btn-sm" data-action="add-tx">记第一笔</button>')}
           </div>
@@ -590,7 +557,7 @@
 
         <section class="section">
           <div class="section-head">
-            <h2>这个月的小账本</h2>
+            <div class="section-title"><h2>这个月的小账本</h2></div>
             <button type="button" class="link-btn" data-action="open-budget-history">每日预算轨迹 ${icon('chevron')}</button>
           </div>
           <div class="card card-pad">
@@ -676,13 +643,13 @@
 
     return `
       <section class="view daily">
-        <header class="page-head">
+        <header class="page-head daily-head">
           <div>
             <span class="eyebrow">${icon('ledger')} Daily notes</span>
             <h1>每日记账</h1>
             <p class="sub">把每一笔小花费，都变成看得见的生活</p>
           </div>
-          <div class="head-actions">
+          <div class="head-side">
             <button type="button" class="icon-btn" data-action="open-search" aria-label="搜索历史消费">${icon('search')}</button>
           </div>
         </header>
@@ -736,7 +703,13 @@
         ${filtersActive ? `<p class="active-filter-note">已筛选：${esc(filterCategoryText)}</p>` : ''}
 
         <div class="card day-list-card">
-          <div class="day-list-head"><b>${isToday ? '今天的明细' : `${formatDateCN(date)}的明细`}</b><span>${filtered.length} 笔 · ${C.formatYuan(filteredTotal)}</span></div>
+          <div class="day-list-head">
+            <div class="day-list-art">${dogArt('dailyDetail', 'day-list-img', 'eager')}</div>
+            <div class="day-list-copy">
+              <b>${isToday ? '今天的明细' : `${formatDateCN(date)}的明细`}</b>
+              <span>${filtered.length} 笔 · ${C.formatYuan(filteredTotal)}</span>
+            </div>
+          </div>
           ${filtered.length ? `<div class="tx-list">${filtered.map(t => txRowMarkup(t, {})).join('')}</div>` :
             (dayAll.length && filtersActive
               ? emptyState('没有符合筛选的记录', '换一个分类看看，或者清除筛选。', `<button type="button" class="btn btn-soft btn-sm" data-action="reset-filters">清除筛选</button>`)
@@ -874,10 +847,10 @@
       : savingsText.length > 10 ? 'is-long' : '';
     const showMember = member.hasHistoricalPayer;
     const memberRows = [
-      { key: 'me', avatar: '🐶' },
-      { key: 'partner', avatar: '🐻' },
-      { key: 'shared', avatar: '💞' },
-      { key: 'unassigned', avatar: '❔' }
+      { key: 'me', avatar: icon('user', 'member-icon') },
+      { key: 'partner', avatar: icon('user', 'member-icon') },
+      { key: 'shared', avatar: icon('heart', 'member-icon') },
+      { key: 'unassigned', avatar: icon('info', 'member-icon') }
     ].filter(row => member[row.key].amountCents > 0);
     const activeSavings = budget.activeSavingsCents;
     const disposableRemaining = budget.disposableRemainingCents;
@@ -921,8 +894,16 @@
         </div>
 
         <section class="section">
-          <div class="section-head"><h2>消费分类</h2><span class="tiny muted">不含固定开支</span></div>
-          <div class="card donut-card">
+          <div class="card donut-card category-card">
+            <div class="feature-head">
+              <div class="feature-copy">
+                <span class="eyebrow">Categories</span>
+                <h2>消费分类</h2>
+                <p class="feature-sub">不含固定开支</p>
+              </div>
+              <div class="feature-art">${dogArt('categoryStatistics', 'feature-art-img')}</div>
+            </div>
+            <div class="feature-rule" aria-hidden="true"></div>
             ${hasSpending ? `
               <div class="donut-layout">
                 ${donutMarkup(catStats)}
@@ -1027,8 +1008,9 @@
         </header>
 
         <div class="settings-hero">
-          <div class="dog-pair">${dogPairSvg('happy')}</div>
+          <div class="settings-dog-art">${dogArt('familySettings', 'settings-dog-img', 'eager')}</div>
           <div class="family-copy">
+            <span class="eyebrow">Our little home</span>
             <h2>${esc(state.settings.familyName)}</h2>
             <p>${esc(state.settings.meName)} &amp; ${esc(state.settings.partnerName)} 的小账本</p>
             <span class="pill pill-pink" style="margin-top:7px">${icon('lock')} 数据只在本机</span>
@@ -1183,7 +1165,6 @@
         <section class="settings-group">
           <h2>${icon('heart')} 关于</h2>
           <div class="card about-card">
-            <div class="about-dog">${dogFaceSvg('brown', 'happy')}</div>
             <h3>线条小狗 · 情侣家庭记账本</h3>
             <p>为两个人一起认真生活而做。<br>没有账号、没有云端、没有广告，只有你们的小日子。</p>
             <div class="privacy-note">${icon('shield')}<span>工资、消费、密码提示不会写入 GitHub。GitHub Pages 只托管程序本身；所有账本数据保存在本机浏览器。</span></div>
@@ -1313,7 +1294,7 @@
     const node = document.createElement('div');
     node.className = `toast ${type}`;
     const leading = opts.dog
-      ? `<span class="toast-dog">${dogFaceSvg('brown', 'celebrate')}</span>`
+      ? icon('sparkle', 't-icon')
       : icon(iconName, 't-icon');
     node.innerHTML = `${leading}<span class="t-text">${esc(message)}</span>${opts.actionLabel ? `<button type="button" class="t-action">${esc(opts.actionLabel)}</button>` : ''}`;
     els.toastRoot.appendChild(node);
@@ -1902,7 +1883,7 @@
 
   const PALETTE = ['#ef9f9f', '#e7bd68', '#f0a06b', '#c3a5e2', '#8fb6e8', '#e8a4c0',
     '#8ec6b8', '#85b6a8', '#ce9d7b', '#b4b4cc', '#d7a7a0', '#9fa8d8'];
-  const EMOJI_SUGGESTIONS = ['🍚', '🍜', '🧋', '🛍️', '🚌', '🎁', '💧', '🩹', '🏠', '🐶', '🧻', '🍰'];
+  const EMOJI_SUGGESTIONS = ['🍚', '🍜', '🧋', '🛍️', '🚌', '🎁', '💧', '🩹', '🏠', '🧸', '🧻', '🍰'];
 
   function openCategoryEditor(id) {
     const existing = id ? categoryById(id) : null;
@@ -2759,8 +2740,23 @@
     }
   }
 
+  function pulseNav(view) {
+    const link = els.nav && els.nav.querySelector(`.nav-item[data-nav="${view}"]`);
+    if (!link) return;
+    link.classList.remove('is-playing');
+    void link.offsetWidth;
+    link.classList.add('is-playing');
+    window.setTimeout(() => link.classList.remove('is-playing'), 850);
+  }
+
   function bindEvents() {
     document.addEventListener('click', event => {
+      const navLink = event.target.closest('.nav-item[data-nav]');
+      if (navLink) {
+        const view = navLink.dataset.nav;
+        if (location.hash !== `#${view}`) state.navPulse = view;
+        pulseNav(view);
+      }
       if (event.target === els.modalOverlay) {
         closeModal();
         return;
@@ -3087,7 +3083,7 @@
     boot.innerHTML = `
       <div class="fatal-screen" style="width:100%">
         <div class="fatal-card">
-          <div style="width:76px;height:76px;margin:0 auto">${dogFaceSvg('white', 'sad')}</div>
+          <div class="fatal-mark" aria-hidden="true">${icon('heart')}</div>
           <h1>账本暂时打不开</h1>
           <p>${esc(message)}</p>
           <p style="margin-top:12px;font-size:12px">请确认浏览器未禁用本地存储，并尝试刷新。若仍失败，请先不要清理站点数据，导出备份后再排查。</p>

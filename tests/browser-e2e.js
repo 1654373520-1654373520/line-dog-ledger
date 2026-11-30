@@ -525,6 +525,22 @@ function startChrome(profile) {
 
     console.log('\n[5] 月度统计与图表');
     await nav('stats');
+    await check('累计总存款卡片与逐月记录', async () => {
+      const info = await cdp.eval(`({
+        total: document.querySelector('.cumulative-value')?.textContent || '',
+        parts: [...document.querySelectorAll('.cumulative-split b')].map(x => x.textContent),
+        rows: [...document.querySelectorAll('.savings-row')].map(x => x.innerText),
+        dog: document.querySelector('.cumulative-dog')?.naturalWidth || 0,
+        hasTitle: document.body.innerText.includes('累计总存款')
+      })`);
+      assert.equal(info.hasTitle, true);
+      assert.equal(info.total, '¥6,600.00');
+      assert.deepEqual(info.parts, ['¥6,600.00', '¥0.00']);
+      assert.equal(info.rows.length, 1);
+      assert.match(info.rows[0], /2026年11月/);
+      assert.match(info.rows[0], /¥6,600\.00/);
+      assert.ok(info.dog > 0);
+    });
     await check('统计页环形图与百分比渲染', async () => {
       const info = await cdp.eval(`({
         segments: document.querySelectorAll('.donut-segment').length,
@@ -541,7 +557,7 @@ function startChrome(profile) {
       assert.match(text, /家庭总收入/);
       assert.match(text, /主动存款/);
       assert.match(text, /必要固定支出/);
-      assert.match(text, /本月实际存款/);
+      assert.match(text, /所选月份实际存款/);
       assert.match(text, /¥10,000\.00/);
       assert.match(text, /¥2,500\.00/);
       assert.match(text, /¥900\.00/);
@@ -624,6 +640,10 @@ function startChrome(profile) {
     await nav('home');
     await sleep(300);
     await cdp.screenshot('07-home-320.png');
+    await nav('stats');
+    await sleep(300);
+    await cdp.screenshot('07-stats-320.png');
+    await nav('home');
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 390, height: 844, deviceScaleFactor: 2, mobile: true,
       screenOrientation: { type: 'portraitPrimary', angle: 0 }
@@ -786,6 +806,14 @@ function startChrome(profile) {
       const text = await cdp.eval('document.querySelector(".month-label b")?.textContent || ""');
       assert.match(text, /2026年10月/);
     });
+    await check('切换月份后累计总存款保持全量', async () => {
+      const info = await cdp.eval(`({
+        total: document.querySelector('.cumulative-value')?.textContent || '',
+        month: document.querySelector('.month-label b')?.textContent || ''
+      })`);
+      assert.match(info.month, /2026年10月/);
+      assert.equal(info.total, '¥6,587.66');
+    });
     await click('[data-action="stats-next"]');
     await nav('settings');
     await click('input[data-setting="carry"]');
@@ -861,7 +889,27 @@ function startChrome(profile) {
       assert.match(text, /历史付款人统计/);
       assert.match(text, /未指定/);
     });
+    await check('累计总存款在主动存款重分配后保持正确', async () => {
+      const info = await cdp.eval(`({
+        total: document.querySelector('.cumulative-value')?.textContent || '',
+        current: document.querySelector('.cumulative-split b')?.textContent || '',
+        rows: [...document.querySelectorAll('.savings-row')].map(x => x.innerText)
+      })`);
+      assert.equal(info.total, '¥6,587.66');
+      assert.equal(info.current, '¥6,587.66');
+      assert.equal(info.rows.length, 1);
+      assert.match(info.rows[0], /2026年11月/);
+      assert.match(info.rows[0], /主动存款 ¥2,000\.00 \+ 可支配剩余 ¥4,587\.66/);
+    });
     await screenshotClean('08-stats-active-start.png');
+    await cdp.send('Page.reload');
+    await cdp.waitFor('!!document.getElementById("app") && !document.getElementById("app").hidden', 12000);
+    await nav('stats');
+    await sleep(400);
+    await check('刷新后累计总存款仍正确', async () => {
+      assert.equal(await cdp.eval('document.querySelector(".cumulative-value")?.textContent'), '¥6,587.66');
+      assert.equal(await cdp.eval('document.querySelectorAll(".savings-row").length'), 1);
+    });
 
     console.log('\n[11] 清空账本二次确认');
     await nav('settings');

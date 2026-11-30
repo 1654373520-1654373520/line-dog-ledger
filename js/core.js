@@ -631,6 +631,70 @@
     return arr;
   }
 
+  /**
+   * 枚举所有已经保存过账本数据的月份（截至 endMonth，含当月）。
+   * 只用于累计存款展示，不写入数据库，也不会改变 computeMonth。
+   */
+  function savingsMonths(data, endMonth) {
+    const d = data || {};
+    const end = /^\d{4}-\d{2}$/.test(String(endMonth || ''))
+      ? String(endMonth)
+      : monthKey(new Date());
+    const set = new Set();
+    const add = month => {
+      const m = String(month || '');
+      if (/^\d{4}-\d{2}$/.test(m) && compareMonth(m, end) <= 0) set.add(m);
+    };
+    for (const p of d.plans || []) {
+      if (p && !p.deletedAt) add(p.month);
+    }
+    for (const e of activeExpenses(d.fixedExpenses || [])) add(e.month);
+    for (const t of liveTransactions(d.transactions || [])) {
+      if (t && isValidDateKey(t.date)) add(String(t.date).slice(0, 7));
+    }
+    return Array.from(set).sort(compareMonth);
+  }
+
+  /**
+   * 累计总存款 = 所有已保存月份的实际存款之和。
+   * 每个月只计算一次；不改写任何月份数据；负数原样计入。
+   */
+  function cumulativeSavings(data, endMonth, options) {
+    const d = data || {};
+    const opts = options || {};
+    const end = /^\d{4}-\d{2}$/.test(String(endMonth || ''))
+      ? String(endMonth)
+      : monthKey(new Date());
+    const months = savingsMonths(d, end);
+    const cache = opts.cache instanceof Map ? opts.cache : new Map();
+    const computeOptions = { ...opts, cache };
+    const rows = months.map(month => {
+      const b = computeMonth(month, d, computeOptions);
+      return {
+        month,
+        savingsCents: b.savingsCents,
+        activeSavingsCents: b.activeSavingsCents,
+        disposableRemainingCents: b.disposableRemainingCents,
+        totalSpentCents: b.totalSpentCents,
+        transactionCount: b.transactionCount,
+        hasPlan: b.hasPlan,
+        hasIncome: b.hasIncome
+      };
+    });
+    const current = computeMonth(end, d, computeOptions);
+    const totalCents = rows.reduce((sum, row) => sum + row.savingsCents, 0);
+    return {
+      endMonth: end,
+      months,
+      rows,
+      totalCents,
+      currentMonthCents: current.savingsCents,
+      historicalCents: totalCents - current.savingsCents,
+      recordedMonths: rows.length,
+      currentHasData: months.includes(end)
+    };
+  }
+
   /* ---------------- 版本比较与合并 ---------------- */
 
   function stableStringify(value) {
@@ -917,7 +981,7 @@
     normalizeCategory, normalizeSettings, computeMonth, transactionDayMap,
     // stats
     categoryBreakdown, memberBreakdown, dailyTrend, weeklyTotals,
-    historySummary, lastMonths,
+    historySummary, lastMonths, savingsMonths, cumulativeSavings,
     // sync
     stableStringify, compareVersion, mergeData,
     buildBundle, validateBundle, bundleCounts,

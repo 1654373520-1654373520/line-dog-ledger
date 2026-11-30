@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.github.com';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 
 function parseArgs(argv) {
   const args = {

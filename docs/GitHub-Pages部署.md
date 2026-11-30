@@ -196,7 +196,7 @@ GitHub Pages 会自动重建。
 如果修改了被 Service Worker 缓存的 `css/`、`js/`、`index.html`，请同时修改 `sw.js` 顶部的：
 
 ```js
-const CACHE_VERSION = 'line-dog-ledger-v1.4.0';
+const CACHE_VERSION = 'line-dog-ledger-v1.5.0';
 ```
 
 否则已经安装过的用户可能仍使用旧缓存。版本号递增即可，旧缓存会被自动清理。

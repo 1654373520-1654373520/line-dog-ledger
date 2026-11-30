@@ -8,7 +8,7 @@
   const C = window.LedgerCore;
   const Crypto = window.LedgerCrypto;
   const DB = window.LedgerDB;
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const THEME_KEY = 'line-dog-ledger-theme';
   const LAST_VIEW_KEY = 'line-dog-ledger-last-view';
   const VIEWS = ['home', 'daily', 'stats', 'settings'];
@@ -824,6 +824,10 @@
     const month = state.statsMonth > currentMonth() ? currentMonth() : state.statsMonth;
     state.statsMonth = month;
     const budget = getBudget(month);
+    const current = currentMonth();
+    const cumulative = C.cumulativeSavings(dataSet(), current, { today: state.today });
+    const cumulativeRows = cumulative.rows.slice().reverse();
+    const currentMonthLabel = C.monthLabelCN(current);
     const monthTxs = transactionsForMonth(month);
     const catStats = C.categoryBreakdown(monthTxs, state.categories);
     const member = C.memberBreakdown(monthTxs, state.settings);
@@ -846,6 +850,9 @@
     const savingsText = C.formatYuan(budget.savingsCents);
     const savingsSizeClass = savingsText.length > 13 ? 'is-very-long'
       : savingsText.length > 10 ? 'is-long' : '';
+    const cumulativeText = C.formatYuan(cumulative.totalCents);
+    const cumulativeSizeClass = cumulativeText.length > 13 ? 'is-very-long'
+      : cumulativeText.length > 10 ? 'is-long' : '';
     const showMember = member.hasHistoricalPayer;
     const memberRows = [
       { key: 'me', avatar: icon('user', 'member-icon') },
@@ -875,8 +882,48 @@
           <button type="button" class="date-arrow" data-action="stats-next" ${nextDisabled ? 'disabled' : ''} aria-label="下个月">${icon('right')}</button>
         </div>
 
-        <section class="savings-hero" aria-label="本月存款">
-          <div class="k">本月实际存款</div>
+        <section class="cumulative-card" aria-label="累计总存款">
+          <div class="cumulative-main">
+            <span class="eyebrow">${icon('heart')} Our little savings</span>
+            <div class="cumulative-title">累计总存款</div>
+            <div class="cumulative-value ${cumulative.totalCents < 0 ? 'negative' : ''} ${cumulativeSizeClass}">${cumulativeText}</div>
+            <p class="cumulative-caption">从开始记账至今 · 共 ${cumulative.recordedMonths} 个月</p>
+            <div class="cumulative-split">
+              <div>
+                <span>本月存款</span>
+                <b class="${cumulative.currentMonthCents < 0 ? 'negative' : ''}">${C.formatYuan(cumulative.currentMonthCents)}</b>
+                <em>${esc(currentMonthLabel)}</em>
+              </div>
+              <div>
+                <span>历史累计存款</span>
+                <b class="${cumulative.historicalCents < 0 ? 'negative' : ''}">${C.formatYuan(cumulative.historicalCents)}</b>
+                <em>累计 − 本月</em>
+              </div>
+            </div>
+          </div>
+          <div class="cumulative-art">${dogArt('recentExpense', 'cumulative-dog', 'eager')}</div>
+        </section>
+
+        <section class="section savings-history-section">
+          <div class="section-head">
+            <div class="section-title"><h2>每月存款记录</h2></div>
+            <span class="tiny muted">共 ${cumulativeRows.length} 个月 · 倒序</span>
+          </div>
+          <div class="card savings-list-card">
+            ${cumulativeRows.length ? cumulativeRows.map(row => `
+              <div class="savings-row ${row.month === current ? 'is-current' : ''}">
+                <div class="savings-month">
+                  <b>${esc(C.monthLabelCN(row.month))}${row.month === current ? '<span class="savings-current">本月</span>' : ''}</b>
+                  <span>主动存款 ${C.formatYuan(row.activeSavingsCents)} + 可支配剩余 ${C.formatYuan(row.disposableRemainingCents)}</span>
+                </div>
+                <div class="savings-amount ${row.savingsCents < 0 ? 'negative' : ''}">${C.formatYuan(row.savingsCents)}</div>
+              </div>`).join('') :
+              emptyState('还没有存款记录', '设置月度预算或记下一笔消费后，这里会自动汇总每个月的实际存款。')}
+          </div>
+        </section>
+
+        <section class="savings-hero" aria-label="所选月份存款">
+          <div class="k">所选月份实际存款 · ${esc(C.monthLabelCN(month))}</div>
           <div class="v ${budget.savingsCents < 0 ? 'negative' : ''} ${savingsSizeClass}">${savingsText}</div>
           <div class="formula">主动存款 ${C.formatYuan(activeSavings)} + 可支配剩余 ${C.formatYuan(disposableRemaining)}<br>可支配剩余 = 可支配预算 ${C.formatYuan(budget.disposableCents)} − 日常消费 ${C.formatYuan(budget.totalSpentCents)}</div>
           <div class="split">

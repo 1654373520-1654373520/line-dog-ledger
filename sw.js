@@ -1,9 +1,9 @@
-﻿/* 线条小狗 · 情侣家庭记账本 — Service Worker
+/* 线条小狗 · 情侣家庭记账本 — Service Worker
  * 离线优先缓存应用外壳。账本数据不在缓存中，只存放在 IndexedDB。
  */
 'use strict';
 
-const CACHE_VERSION = 'line-dog-ledger-v1.4.0';
+const CACHE_VERSION = 'line-dog-ledger-v1.5.0';
 const APP_SHELL = [
   './',
   './index.html',

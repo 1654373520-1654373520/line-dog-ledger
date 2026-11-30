@@ -498,3 +498,128 @@ test('v1.1 新记录未指定付款人，计入未指定历史桶', () => {
   assert.equal(m2.partner.amountCents, 1000);
   assert.equal(m2.hasHistoricalPayer, true);
 });
+
+/* ---------------- 累计总存款 ---------------- */
+
+function savingsPlan(month, activeSavingsCents, incomeCents) {
+  return {
+    month,
+    incomesCents: { me: incomeCents || 1000000, partner: 0, other: 0 },
+    savingsCents: activeSavingsCents,
+    budgetStartMode: 'month',
+    budgetStartDate: `${month}-01`,
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    updatedBy: 'dev-a'
+  };
+}
+
+function savingsData() {
+  const months = [
+    ['2026-08', 200000, 600000],
+    ['2026-09', 200000, 650000],
+    ['2026-10', 150000, 670000],
+    ['2026-11', 200000, 550000]
+  ];
+  return {
+    settings: { ...C.DEFAULT_SETTINGS, carryOverMonthEnd: false },
+    plans: months.map(([m, active]) => savingsPlan(m, active)),
+    fixedExpenses: months.map(([m], i) => expense(`fixed-${i}`, m, 100000, '固定开支')),
+    transactions: months.map(([m, , spent], i) => tx(`tx-${i}`, `${m}-15`, spent, { categoryId: `cat-${i}` })),
+    categories: C.DEFAULT_CATEGORIES.map(c => ({ ...c, archived: false }))
+  };
+}
+
+test('累计存款：4 个月合计 11300，元/分精度正确', () => {
+  const data = savingsData();
+  const summary = C.cumulativeSavings(data, '2026-11');
+  assert.equal(summary.rows.length, 4);
+  assert.deepEqual(summary.rows.map(r => r.savingsCents), [300000, 250000, 230000, 350000]);
+  assert.equal(summary.totalCents, 1130000);
+  assert.equal(summary.currentMonthCents, 350000);
+  assert.equal(summary.historicalCents, 780000);
+  assert.equal(summary.recordedMonths, 4);
+});
+
+test('累计存款：重复月份只统计一次，未来月份不计入当前累计', () => {
+  const data = savingsData();
+  data.plans.push(savingsPlan('2026-08', 200000));
+  const summary = C.cumulativeSavings(data, '2026-11');
+  assert.equal(summary.rows.length, 4);
+  assert.equal(summary.totalCents, 1130000);
+
+  const dec = savingsPlan('2026-12', 100000);
+  data.plans.push(dec);
+  data.transactions.push(tx('dec-none', '2026-12-01', 0, { amountCents: 0 }));
+  assert.equal(C.cumulativeSavings(data, '2026-11').totalCents, 1130000);
+  const withDec = C.cumulativeSavings(data, '2026-12');
+  assert.equal(withDec.totalCents, 2130000);
+  assert.equal(withDec.rows.length, 5);
+  assert.equal(withDec.currentMonthCents, 1000000);
+});
+
+test('累计存款：新增月份会自动增加合计', () => {
+  const data = savingsData();
+  const beforeData = {
+    ...data,
+    plans: data.plans.filter(p => p.month !== '2026-11'),
+    fixedExpenses: data.fixedExpenses.filter(e => e.month !== '2026-11'),
+    transactions: data.transactions.filter(t => !t.date.startsWith('2026-11'))
+  };
+  assert.equal(C.cumulativeSavings(beforeData, '2026-10').totalCents, 780000);
+  assert.equal(C.cumulativeSavings(data, '2026-11').totalCents, 1130000);
+});
+
+test('累计存款：修改历史主动存款只重分配预算，不重复计入存款', () => {
+  const activeChanged = savingsData();
+  activeChanged.plans = activeChanged.plans.map(p =>
+    p.month === '2026-09' ? { ...p, savingsCents: 300000 } : p
+  );
+  const baseSep = C.computeMonth('2026-09', savingsData());
+  const changedSep = C.computeMonth('2026-09', activeChanged);
+  assert.equal(changedSep.activeSavingsCents, 300000);
+  assert.equal(changedSep.disposableRemainingCents, baseSep.disposableRemainingCents - 100000);
+  assert.equal(changedSep.savingsCents, baseSep.savingsCents);
+  assert.equal(
+    C.cumulativeSavings(activeChanged, '2026-11').totalCents,
+    C.cumulativeSavings(savingsData(), '2026-11').totalCents
+  );
+
+  const incomeChanged = savingsData();
+  incomeChanged.plans = incomeChanged.plans.map(p =>
+    p.month === '2026-09' ? { ...p, incomesCents: { ...p.incomesCents, me: 1100000 } } : p
+  );
+  assert.equal(C.cumulativeSavings(incomeChanged, '2026-11').totalCents, 1230000);
+});
+
+test('累计存款：修改历史消费会同步减少本月存款与累计', () => {
+  const spendChanged = savingsData();
+  spendChanged.transactions = spendChanged.transactions.map(t =>
+    t.date.slice(0, 7) === '2026-09' ? { ...t, amountCents: 700000 } : t
+  );
+  assert.equal(C.cumulativeSavings(spendChanged, '2026-11').totalCents, 1080000);
+});
+
+test('累计存款：负数月份按负数计入，不强行归零', () => {
+  const data = savingsData();
+  data.transactions = data.transactions.map(t =>
+    t.date.slice(0, 7) === '2026-10' ? { ...t, amountCents: 1200000 } : t
+  );
+  const oct = C.computeMonth('2026-10', data);
+  assert.equal(oct.savingsCents, -300000);
+  const summary = C.cumulativeSavings(data, '2026-11');
+  assert.equal(summary.rows.find(r => r.month === '2026-10').savingsCents, -300000);
+  assert.equal(summary.totalCents, 600000);
+});
+
+test('累计存款：不把每日结转余额重复加进合计', () => {
+  const data = savingsData();
+  data.settings = { ...data.settings, carryOverMonthEnd: true };
+  const summary = C.cumulativeSavings(data, '2026-11');
+  const manual = summary.rows.reduce((sum, row) => sum + row.savingsCents, 0);
+  assert.equal(summary.totalCents, manual);
+  const withCarryAdded = summary.rows.reduce((sum, row) => {
+    const b = C.computeMonth(row.month, data);
+    return sum + row.activeSavingsCents + row.disposableRemainingCents + b.finalCarryCents;
+  }, 0);
+  assert.notEqual(summary.totalCents, withCarryAdded);
+});

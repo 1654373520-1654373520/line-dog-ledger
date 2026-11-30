@@ -2748,6 +2748,149 @@ body.modal-open .toast {
   border-radius: 0;
 }
 
+/* ---------------- v1.5 累计总存款 ---------------- */
+
+.cumulative-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 14px;
+  padding: 16px 15px 14px;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(190, 129, 115, 0.15);
+  background:
+    radial-gradient(circle at 8% 8%, rgba(255, 255, 255, 0.84), transparent 43%),
+    linear-gradient(145deg, #fff5e8, #fdf0f3 57%, #edf7fb);
+  box-shadow: var(--shadow-md);
+}
+.cumulative-main { flex: 1; min-width: 0; }
+.cumulative-card .eyebrow { font-size: 9px; letter-spacing: 0.12em; }
+.cumulative-title {
+  margin-top: 3px;
+  color: #7b6255;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.cumulative-value {
+  margin-top: -1px;
+  font-family: var(--font-round);
+  font-size: clamp(32px, 9.6vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cumulative-value.is-long { font-size: clamp(26px, 7.6vw, 38px); }
+.cumulative-value.is-very-long { font-size: clamp(22px, 6.6vw, 33px); }
+.cumulative-caption { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.cumulative-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(137, 101, 83, 0.18);
+}
+.cumulative-split > div { min-width: 0; }
+.cumulative-split span { display: block; color: var(--muted); font-size: 9.5px; }
+.cumulative-split b {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cumulative-split em { display: block; margin-top: 1px; color: var(--muted-2); font-size: 8.5px; font-style: normal; }
+.cumulative-art {
+  width: 112px;
+  height: 112px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin: -10px -12px -10px 0;
+}
+.cumulative-dog { width: 100%; height: 100%; object-fit: contain; }
+
+.savings-history-section { margin-top: 0; }
+.savings-list-card { padding: 3px 15px; }
+.savings-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.savings-row:last-child { border-bottom: 0; }
+.savings-row.is-current {
+  margin: 2px -6px;
+  padding: 10px 8px;
+  border-radius: 13px;
+  background: rgba(253, 236, 235, 0.62);
+}
+.savings-month { flex: 1; min-width: 0; }
+.savings-month b {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 720;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.savings-month > span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.savings-current {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--pink-soft);
+  color: var(--primary-ink);
+  font-size: 8.5px;
+  font-weight: 650;
+  vertical-align: 1px;
+}
+.savings-amount {
+  flex: none;
+  max-width: 48%;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.savings-amount.negative { color: var(--danger); }
+
+@media (max-width: 369px) {
+  .cumulative-card { padding: 13px 12px 12px; gap: 3px; }
+  .cumulative-art { width: 88px; height: 88px; margin-right: -10px; }
+  .cumulative-value { font-size: 30px; }
+  .cumulative-value.is-long { font-size: 25px; }
+  .cumulative-value.is-very-long { font-size: 21px; }
+  .cumulative-split { gap: 5px; margin-top: 9px; padding-top: 8px; }
+  .cumulative-split b { font-size: 12.5px; }
+  .cumulative-split span { font-size: 9px; }
+  .savings-list-card { padding-left: 12px; padding-right: 12px; }
+  .savings-amount { font-size: 14px; }
+  .savings-month b { font-size: 12px; }
+  .savings-month > span { font-size: 9px; }
+}
+
 /* 兼容不支持 color-mix 的较旧 Chromium：给出近似的浅色底 */
 @supports not (background: color-mix(in srgb, red 50%, #fff)) {
   .tx-icon { background: #fdf0e9; }
